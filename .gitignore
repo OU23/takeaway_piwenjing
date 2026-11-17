@@ -25,3 +25,15 @@ frontend/.env
 .env.local
 .workbuddy/
 .workbuddy-ai/
+
+# ---- 本地运行环境（2026-11-17 补充：约 258MB，均不可入库）----
+# MinIO 可执行文件与本地对象存储数据
+tools/
+minio-data/
+# 生成式素材 / 交付产物（源 md 已入库，docx/pptx 可用脚本重新生成）
+img/gen/
+output/
+# 工具运行期日志
+.slidep/
+# 独立项目，不属于本仓库
+music-platform/
