@@ -19,6 +19,7 @@
  *   XG_API           后端地址，默认 http://127.0.0.1:8090/api/v1
  *   XG_ADMIN_TOKEN   管理员兜底 token（原型模式即 admin_user.id），默认 1
  */
+import { createHmac } from 'node:crypto'
 import { writeFileSync } from 'node:fs'
 import { mkdir, readdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -48,7 +49,13 @@ const keyArg = listOpt('keyword')
 const KEYWORD_ARG = Object.fromEntries(keyArg.map((kv) => kv.split('=')).map(([k, v]) => [k, v]))
 
 const API_BASE = String(process.env.XG_API || 'http://127.0.0.1:8090/api/v1').replace(/\/+$/, '')
-const ADMIN_TOKEN = String(process.env.XG_ADMIN_TOKEN || '1')
+// 设为 none/- 时表示不发送令牌，走后端 demo 身份（xingguang.auth.demo-identity-enabled=true）
+const ADMIN_TOKEN = (() => {
+  const v = process.env.XG_ADMIN_TOKEN
+  if (v === undefined) return '1'
+  if (v === 'none' || v === '-') return ''
+  return String(v)
+})()
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36'
 const ALLOWED_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
@@ -94,11 +101,23 @@ function buildKeyword(dishName, shopName) {
 // ------------------------------ 通用工具 ------------------------------
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
+/**
+ * 签发商家端令牌（与服务端 TokenCodec 一致：base64url(id.MERCHANT.exp) + "." + HMAC-SHA256）。
+ * merchant_user.id = shopId + 900（见 db/data.sql：101→1001）。
+ */
+function merchantToken(shopId, ttlSec = 86400) {
+  const secret = process.env.XG_AUTH_SECRET || 'xg-dev-secret-change-me-in-production'
+  const id = Number(shopId) + 900
+  const exp = Math.floor(Date.now() / 1000) + ttlSec
+  const body = Buffer.from(`${id}.MERCHANT.${exp}`).toString('base64url')
+  const sig = createHmac('sha256', secret).update(body).digest('base64url')
+  return `${body}.${sig}`
+}
+
 async function api(pathname, { method = 'GET', body, tokenType = 'admin', shopId } = {}) {
   const headers = {}
-  if (tokenType === 'admin') headers['X-Admin-Token'] = ADMIN_TOKEN
-  // 原型模式：merchant_user.id = shopId + 900（见 db/data.sql：101→1001）
-  if (tokenType === 'merchant') headers['X-Merchant-Token'] = String(Number(shopId) + 900)
+  if (tokenType === 'admin' && ADMIN_TOKEN) headers['X-Admin-Token'] = ADMIN_TOKEN
+  if (tokenType === 'merchant') headers['X-Merchant-Token'] = merchantToken(shopId)
   if (body) headers['Content-Type'] = 'application/json'
   const res = await fetch(API_BASE + pathname, { method, headers, body, signal: AbortSignal.timeout(30000) })
   if (!res.ok) throw new Error(`HTTP ${res.status} ${pathname}`)
@@ -185,9 +204,10 @@ async function uploadImage(pic, biz) {
   const ext = EXT_OF_TYPE[pic.type] || 'jpg'
   const blob = new Blob([new Uint8Array(pic.buf)], { type: pic.type })
   fd.append('file', blob, `seed-${Date.now()}.${ext}`)
+  const upHeaders = ADMIN_TOKEN ? { 'X-Admin-Token': ADMIN_TOKEN } : {}
   const res = await fetch(`${API_BASE}/admin/files?biz=${biz}`, {
     method: 'POST',
-    headers: { 'X-Admin-Token': ADMIN_TOKEN },
+    headers: upHeaders,
     body: fd,
     signal: AbortSignal.timeout(30000)
   })
@@ -292,7 +312,13 @@ async function main() {
       try {
         let objectKey = cache.get(keyword)
         if (!objectKey) {
-          const pic = (await fetchFromSearchers(keyword)) || pickLocal()
+          let pic = null
+          try {
+            pic = await fetchFromSearchers(keyword)
+          } catch (e) {
+            console.log(`${line} 搜索不可用(${e.message})，改用本地图片`)
+          }
+          pic = pic || pickLocal()
           if (!pic) {
             console.log(`${line} 未找到可用图片`)
             report.items.push({ id: d.id, name: d.name, shopId: shop.id, keyword, status: 'skipped' })
@@ -328,7 +354,13 @@ async function main() {
         continue
       }
       try {
-        const pic = (await fetchFromSearchers(keyword, '门店')) || pickLocal()
+        let pic = null
+        try {
+          pic = await fetchFromSearchers(keyword, '门店')
+        } catch (e) {
+          console.log(`  · 门店配图 搜索不可用(${e.message})，改用本地图片`)
+        }
+        pic = pic || pickLocal()
         if (!pic) {
           console.log(`  · 门店配图 未找到可用图片`)
           continue

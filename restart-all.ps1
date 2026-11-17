@@ -1,40 +1,90 @@
-function Up($p){ (Test-NetConnection 127.0.0.1 -Port $p -WarningAction SilentlyContinue).TcpTestSucceeded }
+#requires -Version 5.1
+<#
+.SYNOPSIS
+  Start the whole dev stack: MinIO + backend + web frontends + gateway.
 
-# 后端
-# 安全提示：MinIO 等外部服务凭据不再写在本脚本里，请先在当前会话或系统环境变量中设置：
-#   $env:XG_OSS_ACCESS_KEY / $env:XG_OSS_SECRET_KEY  （对象存储）
-#   $env:XG_AMAP_KEY                                 （高德地图）
-#   $env:XG_AUTH_SECRET / $env:XG_PAY_NOTIFY_SECRET  （令牌与回调验签密钥）
-#   $env:XG_DB_PASSWORD                              （数据库口令，默认 123456 仅限本地开发库）
-# 未设置 OSS 凭据时后端仍可启动，仅文件上传接口不可用。
-if(-not (Up 8090)){
-  $p=Get-NetTCPConnection -LocalPort 8090 -State Listen -ErrorAction SilentlyContinue
-  if($p){Stop-Process -Id $p.OwningProcess -Force -ErrorAction SilentlyContinue}
-  Start-Sleep 2
-  # 注意：Start-Process 的 WorkingDirectory / 重定向路径必须用反斜杠，
-  # 正斜杠路径在部分 Windows/PowerShell 组合下会抛 DirectoryNotFoundException
-  Start-Process 'java' -ArgumentList '-jar','D:\外卖\backend\target\xingguang-delivery.jar','--server.port=8090' -WorkingDirectory 'D:\外卖\backend\target' -WindowStyle Hidden -RedirectStandardOutput 'D:\外卖\backend\target\run-out.log' -RedirectStandardError 'D:\外卖\backend\target\run-err.log'
+.DESCRIPTION
+  Paths are resolved at runtime from $PSScriptRoot, so the script works even when
+  the project directory contains non-ASCII characters (PowerShell 5.1 reads
+  UTF-8 .ps1 files as ANSI and would otherwise corrupt hard-coded Chinese paths).
+
+  Before running, credentials come from .env.local at the repo root (gitignored) or
+  from env vars already set in the session:
+    XG_OSS_ACCESS_KEY / XG_OSS_SECRET_KEY / MINIO_ROOT_PASSWORD / XG_DB_PASSWORD
+#>
+
+$root = $PSScriptRoot
+
+# Load .env.local once so child scripts and java inherit it via the process env.
+$envFile = Join-Path $root '.env.local'
+if (Test-Path $envFile) {
+  Get-Content $envFile -Encoding UTF8 | Where-Object { $_ -match '^\s*[^#\s].*=' } | ForEach-Object {
+    $k, $v = $_ -split '=', 2
+    $k = $k.Trim(); $v = $v.Trim().Trim('"').Trim("'")
+    if (-not [Environment]::GetEnvironmentVariable($k, 'Process')) {
+      [Environment]::SetEnvironmentVariable($k, $v, 'Process')
+    }
+  }
+}
+if (-not $env:XG_OSS_SECRET_KEY) {
+  throw "Missing XG_OSS_SECRET_KEY. Put it in .env.local at the repo root (see .env.local.example)."
 }
 
-# 前端（仅启动未运行的）
+function Up($p) {
+  (Test-NetConnection 127.0.0.1 -Port $p -WarningAction SilentlyContinue).TcpTestSucceeded
+}
+
+# ---------- MinIO (object storage, port 9002) ----------
+if (-not (Up 9002)) {
+  & powershell -ExecutionPolicy Bypass -File (Join-Path $root 'scripts\start-minio.ps1')
+}
+
+# ---------- Backend (8090) ----------
+if (-not (Up 8090)) {
+  $p = Get-NetTCPConnection -LocalPort 8090 -State Listen -ErrorAction SilentlyContinue
+  if ($p) { Stop-Process -Id $p.OwningProcess -Force -ErrorAction SilentlyContinue }
+  Start-Sleep 2
+
+  $wd  = Join-Path $root 'backend\target'
+  $jar = Join-Path $wd 'xingguang-delivery.jar'
+  Start-Process 'java' `
+    -ArgumentList '-jar', $jar, '--server.port=8090',
+                  '--xingguang.oss.endpoint=http://127.0.0.1:9002',
+                  '--xingguang.oss.public-base-url=http://127.0.0.1:9002' `
+    -WorkingDirectory $wd -WindowStyle Hidden `
+    -RedirectStandardOutput (Join-Path $wd 'run-out.log') `
+    -RedirectStandardError (Join-Path $wd 'run-err.log')
+}
+
+# ---------- Web frontends ----------
 $pairs = @(
-  @('D:\外卖\admin-web',8081),
-  @('D:\外卖\frontend',5173),
-  @('D:\外卖\design-preview',8082),
-  @('D:\外卖\merchant-web',8086)
+  @('admin-web', 8081),
+  @('frontend', 5173),
+  @('design-preview', 8082),
+  @('merchant-web', 8086)
 )
-foreach($pr in $pairs){
-  if(-not (Up $pr[1])){
-    Start-Process 'node' -ArgumentList 'node_modules/vite/bin/vite.js','--port',$pr[1],'--host','127.0.0.1' -WorkingDirectory $pr[0] -WindowStyle Hidden -RedirectStandardOutput ($pr[0]+'\vite.log') -RedirectStandardError ($pr[0]+'\vite-err.log')
+foreach ($pr in $pairs) {
+  $dir = Join-Path $root $pr[0]
+  if (-not (Up $pr[1])) {
+    Start-Process 'node' `
+      -ArgumentList 'node_modules/vite/bin/vite.js', '--port', $pr[1], '--host', '127.0.0.1' `
+      -WorkingDirectory $dir -WindowStyle Hidden `
+      -RedirectStandardOutput (Join-Path $dir 'vite.log') `
+      -RedirectStandardError (Join-Path $dir 'vite-err.log')
   }
 }
 
-# 网关
-if(-not (Up 9000)){
-  Start-Process 'node' -ArgumentList 'server.js' -WorkingDirectory 'D:\外卖\gateway' -WindowStyle Hidden -RedirectStandardOutput 'D:\外卖\gateway\gw.log' -RedirectStandardError 'D:\外卖\gateway\gw-err.log'
+# ---------- Gateway (9000) ----------
+if (-not (Up 9000)) {
+  $gw = Join-Path $root 'gateway'
+  Start-Process 'node' -ArgumentList 'server.js' -WorkingDirectory $gw -WindowStyle Hidden `
+    -RedirectStandardOutput (Join-Path $gw 'gw.log') `
+    -RedirectStandardError (Join-Path $gw 'gw-err.log')
 }
 
 Start-Sleep 15
+
+Write-Host ("minio9002=" + (Up 9002))
 Write-Host ("be8090=" + (Up 8090))
 Write-Host ("admin8081=" + (Up 8081))
 Write-Host ("fe5173=" + (Up 5173))
