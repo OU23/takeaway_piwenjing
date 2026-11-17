@@ -516,6 +516,14 @@ public class OrderService {
     // 模拟推进（本原型不含商家端 / 骑手端，由后台一键推进，逻辑与端上操作一致）
     // ==================================================================
 
+    /**
+     * 后台「模拟推进」：本原型不含商家端 / 骑手端操作入口，由后台一键推进，
+     * 因此必须与端上操作走**同一个** {@link #transferStatus} 入口。
+     *
+     * <p>N-09：原实现是 {@code setStatus + updateById}，没有状态条件。后台双击（两个请求读到同一旧状态）
+     * 两个都会写成功 → 一次点击连跳两态（备餐中 → 待取货 → 配送中），把骑手取货这一步跳过去。
+     * 改为 CAS 条件流转后，只有抢到流转权的请求生效，另一个直接返回「订单状态已变更」。
+     */
     @Transactional(rollbackFor = Exception.class)
     public OrderVO advance(String orderNo) {
         Orders order = requireOrder(orderNo);
@@ -524,29 +532,23 @@ public class OrderService {
         if (to == null) {
             throw BizException.order("当前状态「" + OrderStatus.labelOf(order.getStatus()) + "」无可推进的下一步");
         }
-        String from = order.getStatus();
-        order.setStatus(to.name());
-        if (to == OrderStatus.WAIT_MEAL) {
-            // 备餐完成 → 下发取餐码（SRS 5.3.8 / 8.6）
-            order.setPickupCode(genPickupCode());
-        }
-        if (to == OrderStatus.COMPLETED) {
-            order.setFinishedAt(LocalDateTime.now());
-        }
-        ordersMapper.updateById(order);
+        // 取餐码与状态在同一条 SQL 落地，避免「状态已变、码还没写」的中间态。
+        // 若 CAS 抢失败，这个随机码不会被使用，不做回收也不影响唯一性。
+        String pickupCode = to == OrderStatus.WAIT_MEAL ? genPickupCode() : null;
+        LocalDateTime finishedAt = to == OrderStatus.COMPLETED ? LocalDateTime.now() : null;
 
         String remark = switch (to) {
             case PREPARING -> "商家接单";
             case WAIT_PICKUP -> "商家出餐完成，等待骑手取货";
             case DELIVERING -> "骑手已取货，开始配送";
             case DELIVERED -> "骑手已送达";
-            case WAIT_MEAL -> "备餐完成，取餐码已下发：" + order.getPickupCode();
+            case WAIT_MEAL -> "备餐完成，取餐码已下发：" + pickupCode;
             case PICKED -> "取餐码核销成功";
             case COMPLETED -> "订单完成";
             default -> "状态推进";
         };
-        addLog(order, from, to.name(), OrderStateMachine.operatorOf(to), remark);
-        log.info("[状态推进] orderNo={} {} -> {}", orderNo, from, to.name());
+        transferStatus(order, to, OrderStateMachine.operatorOf(to), remark, pickupCode, finishedAt);
+        log.info("[状态推进] orderNo={} -> {}", orderNo, to.name());
         return toVO(order, true);
     }
 
@@ -573,15 +575,33 @@ public class OrderService {
      */
     @Transactional(rollbackFor = Exception.class)
     public void transferStatus(Orders order, OrderStatus to, String operator, String remark) {
+        transferStatus(order, to, operator, remark, null, null);
+    }
+
+    /**
+     * 同上，并允许把「取餐码 / 完成时间」这类随状态一起生效的字段并入同一条 CAS 语句。
+     *
+     * <p>这两个字段为 null 时不出现在 SET 中；非 null 时仅在抢到流转权后写入，
+     * 不存在「状态没推进但字段被改」或「字段后写覆盖并发结果」的窗口。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void transferStatus(Orders order, OrderStatus to, String operator, String remark,
+                               String pickupCode, LocalDateTime finishedAt) {
         FulfillType type = FulfillType.of(order.getFulfillType());
         OrderStateMachine.require(type, order.getStatus(), to);
         String from = order.getStatus();
         // P0-4：CAS 条件流转，抢不到说明状态已被并发请求改变，拒绝重复推进
-        int rows = ordersMapper.transitionStatus(order.getId(), from, to.name());
+        int rows = ordersMapper.transitionStatus(order.getId(), from, to.name(), pickupCode, finishedAt);
         if (rows == 0) {
             throw BizException.order("订单状态已变更，操作未生效，请刷新后重试");
         }
         order.setStatus(to.name());
+        if (pickupCode != null) {
+            order.setPickupCode(pickupCode);
+        }
+        if (finishedAt != null) {
+            order.setFinishedAt(finishedAt);
+        }
         addLog(order, from, to.name(), operator, remark);
     }
 

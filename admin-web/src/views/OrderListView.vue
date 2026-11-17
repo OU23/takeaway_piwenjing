@@ -101,9 +101,9 @@
 
           <div class="divider" />
           <div class="row" style="gap:8px; flex-wrap:wrap">
-            <button class="btn btn--primary btn--sm" :disabled="isFinal(detail.status) || !canManage" @click="onAdvance">推进至下一状态</button>
-            <button v-if="canManage" class="btn btn--danger btn--sm" :disabled="isFinal(detail.status)" @click="onException">标记异常</button>
-            <button v-if="canManage" class="btn btn--sm" :disabled="isFinal(detail.status)" @click="onCancel">取消订单</button>
+            <button class="btn btn--primary btn--sm" :disabled="busy || isFinal(detail.status) || !canManage" @click="onAdvance">{{ busy ? '处理中…' : '推进至下一状态' }}</button>
+            <button v-if="canManage" class="btn btn--danger btn--sm" :disabled="busy || isFinal(detail.status)" @click="onException">标记异常</button>
+            <button v-if="canManage" class="btn btn--sm" :disabled="busy || isFinal(detail.status)" @click="onCancel">取消订单</button>
           </div>
           <div v-if="!canManage" class="notice">当前角色（客服）仅可查看，无操作权限</div>
           <div v-else-if="isFinal(detail.status)" class="muted mt-8">当前订单已是终态，不可再操作</div>
@@ -146,6 +146,17 @@ const keyword = ref('')
 const detail = ref(null)
 const detailNo = ref('')
 const error = ref('')
+// N-09：三个写操作共用一把锁，连点只发一次请求。
+// 后端已用 CAS 兜并发，前端这道锁负责挡住「顺序连点」（第一次已提交、第二次再读库仍能推进两态）。
+const busy = ref(false)
+
+function withBusy(fn) {
+  if (busy.value) return Promise.resolve()
+  busy.value = true
+  return fn()
+    .catch((e) => { error.value = e.message })
+    .finally(() => { busy.value = false })
+}
 
 function yuan(v) { return ((v || 0) / 100).toFixed(2) }
 function fmtTime(t) { return t ? String(t).replace('T', ' ').slice(0, 16) : '-' }
@@ -196,33 +207,29 @@ async function refreshOrder() {
   await openDetail(detailNo.value)
   await search()
 }
-async function onAdvance() {
-  try {
+function onAdvance() {
+  return withBusy(async () => {
     await adminApi.advance(detailNo.value)
     await refreshOrder()
-  } catch (e) {
-    error.value = e.message
-  }
+  })
 }
-async function onException() {
+function onException() {
+  if (busy.value) return
   const note = window.prompt('异常说明（可为空）')
   if (note === null) return
-  try {
+  return withBusy(async () => {
     await adminApi.markException(detailNo.value, note)
     await refreshOrder()
-  } catch (e) {
-    error.value = e.message
-  }
+  })
 }
-async function onCancel() {
+function onCancel() {
+  if (busy.value) return
   const reason = window.prompt('取消原因')
   if (reason === null) return
-  try {
+  return withBusy(async () => {
     await adminApi.cancelOrder(detailNo.value, reason)
     await refreshOrder()
-  } catch (e) {
-    error.value = e.message
-  }
+  })
 }
 
 function onKeydown(e) {

@@ -247,11 +247,12 @@ public class MerchantService {
         if (from != OrderStatus.PREPARING) {
             throw BizException.order("仅「备餐中」的订单可以出餐");
         }
-        orderService.transferStatus(order, to, "MERCHANT", delivery ? "商家出餐完成，等待骑手取货" : "商家出餐完成，取餐码已下发");
-        if (to == OrderStatus.WAIT_MEAL && order.getPickupCode() == null) {
-            order.setPickupCode(genPickupCode());
-            ordersMapper.updateById(order);
-        }
+        // 取餐码随状态一起写入（N-09）：不再「先 CAS 改状态、再 updateById 补码」
+        String pickupCode = (to == OrderStatus.WAIT_MEAL && order.getPickupCode() == null)
+                ? genPickupCode() : null;
+        orderService.transferStatus(order, to, "MERCHANT",
+                delivery ? "商家出餐完成，等待骑手取货" : "商家出餐完成，取餐码已下发",
+                pickupCode, null);
         return orderService.toVO(order, false);
     }
 

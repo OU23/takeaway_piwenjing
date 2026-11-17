@@ -7,20 +7,29 @@ import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
+import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 
 public interface OrdersMapper extends BaseMapper<Orders> {
 
     /**
-     * P0-4：订单状态条件流转（CAS）——仅当当前状态仍为 from 时才推进到 to，
+     * P0-4 / N-09：订单状态条件流转（CAS）——仅当当前状态仍为 from 时才推进到 to，
      * 防止两个并发请求把同一订单推进两次（如并发取消导致重复退款）。
+     *
+     * <p>流转到「待取餐」要同时下发取餐码、流转到「已完成」要同时写完成时间。
+     * 早先是「CAS 改状态 + 再 updateById 补字段」两步，第二步没有状态条件；
+     * 现在附加字段与状态在同一条语句落地，为 null 时不出现在 SET 中（不会把已有值擦成 null）。
      *
      * @return 1 表示抢到流转权；0 表示状态已被其他请求改变
      */
-    @Update("UPDATE orders SET status = #{to} " +
-            "WHERE id = #{id} AND status = #{from} AND deleted = 0")
-    int transitionStatus(@Param("id") Long id, @Param("from") String from, @Param("to") String to);
+    @Update("<script>UPDATE orders SET status = #{to}" +
+            "<if test='pickupCode != null'>, pickup_code = #{pickupCode}</if>" +
+            "<if test='finishedAt != null'>, finished_at = #{finishedAt}</if>" +
+            " WHERE id = #{id} AND status = #{from} AND deleted = 0</script>")
+    int transitionStatus(@Param("id") Long id, @Param("from") String from, @Param("to") String to,
+                         @Param("pickupCode") String pickupCode,
+                         @Param("finishedAt") LocalDateTime finishedAt);
 
     /**
      * P0-4：取消订单的条件更新（CAS + 写入取消原因），用于用户取消与后台强制取消。
