@@ -16,6 +16,17 @@ http.interceptors.request.use((config) => {
 
 /* --------------------- 登录态失效跳转（保留回跳地址） --------------------- */
 
+/**
+ * 未登录 / 令牌失效的业务码。
+ * 后端已统一为 11001（common/ErrorCode.UNAUTHORIZED），401 作为旧版本兼容保留，
+ * 避免后端未重启时后台只报错不跳登录页。
+ */
+const UNAUTHORIZED_CODES = [11001, 401]
+
+function isUnauthorized(code) {
+  return UNAUTHORIZED_CODES.includes(code)
+}
+
 const REDIRECT_KEY = 'xg_admin_redirect'
 /** 与 router 的 createWebHistory('/admin') 保持一致 */
 const BASE = '/admin'
@@ -59,7 +70,7 @@ http.interceptors.response.use(
   (resp) => {
     const body = resp.data
     if (body && typeof body.code === 'number' && body.code !== 0) {
-      if (body.code === 401) {
+      if (isUnauthorized(body.code)) {
         handleUnauthorized()
         return Promise.reject(new Error('登录已失效，请重新登录'))
       }
@@ -68,7 +79,7 @@ http.interceptors.response.use(
     return body
   },
   (err) => {
-    if (err.response?.status === 401) {
+    if (err.response?.status === 401 || isUnauthorized(err.response?.data?.code)) {
       handleUnauthorized()
       return Promise.reject(new Error('登录已失效，请重新登录'))
     }

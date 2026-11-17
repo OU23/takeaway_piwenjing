@@ -1,6 +1,7 @@
 package com.xingguang.delivery.support;
 
 import com.xingguang.delivery.common.BizException;
+import com.xingguang.delivery.common.ErrorCode;
 import com.xingguang.delivery.entity.AdminUser;
 import com.xingguang.delivery.mapper.AdminUserMapper;
 import jakarta.servlet.http.HttpServletRequest;
@@ -51,16 +52,16 @@ public class CurrentAdmin {
                     return demo;
                 }
             }
-            throw new BizException(401, "请先登录运营后台");
+            throw new BizException(ErrorCode.UNAUTHORIZED, "请先登录运营后台");
         }
         Long id = TokenCodec.verify(v.trim(), secret, TokenCodec.AUD_ADMIN);
         if (id < 0) {
-            throw new BizException(401, "登录状态已失效，请重新登录");
+            throw new BizException(ErrorCode.UNAUTHORIZED, "登录状态已失效，请重新登录");
         }
         AdminUser u = adminUserMapper.selectById(id);
         if (u == null || (u.getDeleted() != null && u.getDeleted() == 1)
                 || (u.getStatus() != null && u.getStatus() == 0)) {
-            throw new BizException(401, "账号不可用");
+            throw new BizException(ErrorCode.UNAUTHORIZED, "账号不可用");
         }
         return u;
     }
@@ -76,7 +77,7 @@ public class CurrentAdmin {
     /** 校验当前账号具备管理（写）权限，否则 403。 */
     public void requireManage() {
         if (!MANAGE_ROLES.contains(role())) {
-            throw new BizException(403, "当前角色（" + roleLabel(role()) + "）无操作权限，仅超级管理员 / 运营可操作");
+            throw new BizException(ErrorCode.FORBIDDEN, "当前角色（" + roleLabel(role()) + "）无操作权限，仅超级管理员 / 运营可操作");
         }
     }
 

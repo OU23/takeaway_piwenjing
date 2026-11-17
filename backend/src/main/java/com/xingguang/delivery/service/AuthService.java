@@ -2,6 +2,7 @@ package com.xingguang.delivery.service;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.xingguang.delivery.common.BizException;
+import com.xingguang.delivery.common.ErrorCode;
 import com.xingguang.delivery.entity.AppUser;
 import com.xingguang.delivery.mapper.AppUserMapper;
 import com.xingguang.delivery.support.PasswordCodec;
@@ -27,8 +28,8 @@ public class AuthService {
 
     private static final Logger log = LoggerFactory.getLogger(AuthService.class);
 
-    /** 未登录 / 令牌失效 —— 前端据此跳转登录页 */
-    public static final int CODE_UNAUTHORIZED = 11001;
+    /** 未登录 / 令牌失效 —— 前端据此跳转登录页（四端统一，见 {@link ErrorCode#UNAUTHORIZED}） */
+    public static final int CODE_UNAUTHORIZED = ErrorCode.UNAUTHORIZED;
     public static final int CODE_USERNAME_TAKEN = 11002;
     public static final int CODE_EMAIL_TAKEN = 11003;
     public static final int CODE_BAD_CREDENTIALS = 11004;
@@ -218,7 +219,7 @@ public class AuthService {
     public AuthVO current(long userId) {
         AppUser u = userMapper.selectById(userId);
         if (u == null || (u.getDeleted() != null && u.getDeleted() == 1)) {
-            throw new BizException(CODE_UNAUTHORIZED, "登录状态已失效，请重新登录");
+            throw new BizException(ErrorCode.UNAUTHORIZED, "登录状态已失效，请重新登录");
         }
         AuthVO vo = new AuthVO();
         vo.setUser(brief(u));

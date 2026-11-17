@@ -1,6 +1,7 @@
 package com.xingguang.delivery.support;
 
 import com.xingguang.delivery.common.BizException;
+import com.xingguang.delivery.common.ErrorCode;
 import com.xingguang.delivery.entity.MerchantUser;
 import com.xingguang.delivery.mapper.MerchantUserMapper;
 import jakarta.servlet.http.HttpServletRequest;
@@ -31,16 +32,16 @@ public class CurrentMerchant {
     public MerchantUser user() {
         String v = request.getHeader(HEADER);
         if (v == null || v.isBlank()) {
-            throw new BizException(401, "请先登录商家端");
+            throw new BizException(ErrorCode.UNAUTHORIZED, "请先登录商家端");
         }
         Long id = TokenCodec.verify(v.trim(), secret, TokenCodec.AUD_MERCHANT);
         if (id < 0) {
-            throw new BizException(401, "登录状态已失效，请重新登录");
+            throw new BizException(ErrorCode.UNAUTHORIZED, "登录状态已失效，请重新登录");
         }
         MerchantUser u = merchantUserMapper.selectById(id);
         if (u == null || (u.getDeleted() != null && u.getDeleted() == 1)
                 || (u.getStatus() != null && u.getStatus() == 0)) {
-            throw new BizException(401, "账号不可用");
+            throw new BizException(ErrorCode.UNAUTHORIZED, "账号不可用");
         }
         return u;
     }

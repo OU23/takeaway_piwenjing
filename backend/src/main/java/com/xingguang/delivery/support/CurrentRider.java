@@ -1,6 +1,7 @@
 package com.xingguang.delivery.support;
 
 import com.xingguang.delivery.common.BizException;
+import com.xingguang.delivery.common.ErrorCode;
 import com.xingguang.delivery.entity.Rider;
 import com.xingguang.delivery.mapper.RiderMapper;
 import jakarta.servlet.http.HttpServletRequest;
@@ -43,17 +44,17 @@ public class CurrentRider {
         if (v != null && !v.isBlank()) {
             long id = TokenCodec.verify(v.trim(), secret, TokenCodec.AUD_RIDER);
             if (id < 0) {
-                throw new BizException(401, "骑手登录状态已失效，请重新登录");
+                throw new BizException(ErrorCode.UNAUTHORIZED, "骑手登录状态已失效，请重新登录");
             }
             Rider r = riderMapper.selectById(id);
             if (r == null || (r.getDeleted() != null && r.getDeleted() == 1)) {
-                throw new BizException(401, "骑手账号不可用");
+                throw new BizException(ErrorCode.UNAUTHORIZED, "骑手账号不可用");
             }
             return id;
         }
         if (demoIdentityEnabled) {
             return DEMO_RIDER_ID;
         }
-        throw new BizException(401, "请先登录骑手端");
+        throw new BizException(ErrorCode.UNAUTHORIZED, "请先登录骑手端");
     }
 }

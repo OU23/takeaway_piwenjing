@@ -1,6 +1,7 @@
 package com.xingguang.delivery.support;
 
 import com.xingguang.delivery.common.BizException;
+import com.xingguang.delivery.common.ErrorCode;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -29,8 +30,8 @@ public class CurrentUser {
     /** 演示用户 id（与 data.sql 中的 app_user 一致） */
     public static final long DEMO_USER_ID = 1L;
 
-    /** 未登录 / 令牌失效 */
-    public static final int CODE_UNAUTHORIZED = 11001;
+    /** 未登录 / 令牌失效（与四端统一，见 {@link ErrorCode#UNAUTHORIZED}） */
+    public static final int CODE_UNAUTHORIZED = ErrorCode.UNAUTHORIZED;
 
     private static final String HEADER_AUTH = "Authorization";
     private static final String BEARER = "Bearer ";
@@ -54,12 +55,12 @@ public class CurrentUser {
         if (auth != null && !auth.isBlank()) {
             long uid = TokenCodec.verify(stripBearer(auth), secret, TokenCodec.AUD_USER);
             if (uid < 0) {
-                throw new BizException(CODE_UNAUTHORIZED, "登录状态已失效，请重新登录");
+                throw new BizException(ErrorCode.UNAUTHORIZED, "登录状态已失效，请重新登录");
             }
             return uid;
         }
         if (!demoIdentityEnabled) {
-            throw new BizException(CODE_UNAUTHORIZED, "请先登录");
+            throw new BizException(ErrorCode.UNAUTHORIZED, "请先登录");
         }
         return DEMO_USER_ID;
     }
@@ -71,7 +72,7 @@ public class CurrentUser {
                 ? -1L
                 : TokenCodec.verify(stripBearer(auth), secret, TokenCodec.AUD_USER);
         if (uid < 0) {
-            throw new BizException(CODE_UNAUTHORIZED, "请先登录");
+            throw new BizException(ErrorCode.UNAUTHORIZED, "请先登录");
         }
         return uid;
     }

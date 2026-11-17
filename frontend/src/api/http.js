@@ -2,7 +2,7 @@ import axios from 'axios'
 import { reactive } from 'vue'
 import { getApiBase } from './base'
 import { getToken, notifySessionExpired } from '../utils/session'
-import { getRiderToken } from '../utils/rider'
+import { getRiderToken, notifyRiderSessionExpired } from '../utils/rider'
 
 /**
  * 全局提示（由 App.vue 渲染）
@@ -21,8 +21,24 @@ export function toast(msg, type = 'info', duration = 2000) {
   }, duration)
 }
 
-/** 业务错误码：未登录 / 令牌失效（与后端 AuthService.CODE_UNAUTHORIZED 一致） */
+/** 业务错误码：未登录 / 令牌失效（四端统一，后端见 common/ErrorCode.UNAUTHORIZED） */
 export const CODE_UNAUTHORIZED = 11001
+
+/**
+ * 兼容码：早期商家 / 后台 / 骑手端抛的是 401。
+ * 后端已统一为 11001，这里仍认 401，避免前端先上线、后端未重启时被踢成「只弹 toast 不跳登录」。
+ */
+export const CODE_UNAUTHORIZED_LEGACY = 401
+
+/** 是否属于「未登录 / 令牌失效」 */
+export function isUnauthorizedCode(code) {
+  return code === CODE_UNAUTHORIZED || code === CODE_UNAUTHORIZED_LEGACY
+}
+
+/** 骑手接口统一挂在 /rider 下（见 api/rider.js），据路径判定该清哪一套令牌 */
+function isRiderRequest(config) {
+  return typeof config?.url === 'string' && config.url.startsWith('/rider')
+}
 
 /** 带业务码的请求异常，调用方可据此把错误落到具体字段上 */
 export class ApiError extends Error {
@@ -63,9 +79,11 @@ http.interceptors.response.use(
       const code = body.code
       const message = body.message || '请求失败'
 
-      // 令牌失效：清理会话并跳登录页，不弹 toast（跳转本身就是反馈）
-      if (code === CODE_UNAUTHORIZED) {
-        notifySessionExpired()
+      // 令牌失效：按接口归属清对应的会话并跳登录页，不弹 toast（跳转本身就是反馈）
+      // 骑手与用户是两套令牌：骑手过期不能把用户踢下线，反之亦然
+      if (isUnauthorizedCode(code)) {
+        if (isRiderRequest(resp.config)) notifyRiderSessionExpired()
+        else notifySessionExpired()
         return Promise.reject(new ApiError(message, code))
       }
       // silent：调用方自己把错误渲染到表单上，避免 toast 与内联提示重复
@@ -79,6 +97,15 @@ http.interceptors.response.use(
   (err) => {
     // 调用方主动取消（如路由切换）不提示
     if (axios.isCancel(err)) return Promise.reject(err)
+
+    // 传输层 401（网关 / 反向代理直接拦截）与业务码同等对待，否则只弹 toast 不跳登录
+    const respData = err?.response?.data
+    if (err?.response?.status === 401 || isUnauthorizedCode(respData?.code)) {
+      if (isRiderRequest(err.config)) notifyRiderSessionExpired()
+      else notifySessionExpired()
+      const m = respData?.message || '登录状态已失效，请重新登录'
+      return Promise.reject(new ApiError(m, respData?.code ?? err?.response?.status))
+    }
 
     const silent = err?.config?.silent
     let msg = err?.response?.data?.message || err.message || '网络异常'

@@ -5,6 +5,7 @@ import router from './router'
 import { useAuthStore } from './store/auth'
 import { useSettingsStore } from './store/settings'
 import { onSessionExpired } from './utils/session'
+import { clearRiderToken, onRiderSessionExpired } from './utils/rider'
 import { hasDraftFor } from './utils/draft'
 import { toast } from './api/http'
 import './styles/global.css'
@@ -46,6 +47,29 @@ onSessionExpired(() => {
     )
   }
   router.replace({ path: '/login', query: { redirect: current.fullPath } })
+})
+
+/**
+ * 骑手端令牌失效：清骑手令牌并跳骑手登录页。
+ *
+ * 必须与用户端分开处理——两端令牌受众隔离，骑手过期不该把已登录的用户踢下线。
+ * 之前在同一个拦截器里只认 11001，而骑手后端返回 401，于是只弹一句 toast、
+ * 页面停在原地反复报错（缺陷 N-07）。
+ */
+let lastRiderNotify = 0
+onRiderSessionExpired(() => {
+  clearRiderToken()
+
+  const current = router.currentRoute.value
+  // 只在骑手页面内跳转；在用户页面浏览时骑手令牌过期无需打扰
+  if (!current.path.startsWith('/rider') || current.path.startsWith('/rider/login')) return
+
+  const now = Date.now()
+  if (now - lastRiderNotify > 3000) {
+    lastRiderNotify = now
+    toast('骑手登录状态已过期，请重新登录', 'error')
+  }
+  router.replace({ path: '/rider/login', query: { redirect: current.fullPath } })
 })
 
 app.mount('#app')

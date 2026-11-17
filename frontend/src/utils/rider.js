@@ -24,3 +24,19 @@ export function setRiderToken(token) {
 export function clearRiderToken() {
   setRiderToken('')
 }
+
+/* ---------------------------- 骑手会话失效广播 ---------------------------- */
+
+let expiredHandler = null
+
+/**
+ * 由 main.js 注册（同 utils/session.js 的做法，避免 http → router 循环引用）。
+ * 骑手与用户用的是两套令牌，失效时必须各清各的，不能互相踢下线。
+ */
+export function onRiderSessionExpired(fn) {
+  expiredHandler = fn
+}
+
+export function notifyRiderSessionExpired() {
+  if (expiredHandler) expiredHandler()
+}

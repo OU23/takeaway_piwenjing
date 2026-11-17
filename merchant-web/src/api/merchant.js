@@ -15,6 +15,16 @@ export function clearToken() {
 const REDIRECT_KEY = 'xg_merchant_redirect'
 
 /**
+ * 未登录 / 令牌失效的业务码。
+ * 后端已统一为 11001（common/ErrorCode.UNAUTHORIZED），401 作为旧版本兼容保留。
+ */
+const UNAUTHORIZED_CODES = [11001, 401]
+
+function isUnauthorized(code) {
+  return UNAUTHORIZED_CODES.includes(code)
+}
+
+/**
  * 令牌失效时统一跳登录页，并把当前页面记下来。
  * 登录成功后按记录回跳，用户不至于"改到一半被踢出、登录完回到首页重找页面"。
  */
@@ -66,7 +76,7 @@ async function request(path, { method = 'GET', body, auth = true } = {}) {
     throw new Error('服务异常（无法解析响应）')
   }
   if (json.code !== 0) {
-    if (json.code === 401) {
+    if (isUnauthorized(json.code)) {
       clearToken()
       gotoLogin()
     }
@@ -126,7 +136,7 @@ async function uploadFile(file, biz) {
     throw new Error('上传服务异常（无法解析响应）')
   }
   if (json.code !== 0) {
-    if (json.code === 401) {
+    if (isUnauthorized(json.code)) {
       clearToken()
       gotoLogin()
     }

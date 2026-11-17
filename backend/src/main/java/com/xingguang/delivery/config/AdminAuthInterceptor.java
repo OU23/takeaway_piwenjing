@@ -29,7 +29,7 @@ public class AdminAuthInterceptor implements HandlerInterceptor {
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
-        // 触发统一身份校验：未认证抛 BizException(401)，由 GlobalExceptionHandler 收敛为统一返回体
+        // 触发统一身份校验：未认证抛 BizException(11001)，由 GlobalExceptionHandler 收敛为统一返回体
         currentAdmin.user();
         return true;
     }
