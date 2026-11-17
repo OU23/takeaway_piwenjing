@@ -89,6 +89,8 @@ public class PayService {
             throw BizException.pay("订单已支付，请勿重复支付");
         }
         if (payment == null) {
+            // P0-4：payment 已加 uk_order 唯一索引。并发 prepay 下两个请求都查不到，
+            // 一个 insert 成功，另一个撞唯一键——捕获后回查复用同一支付单，不再各插一条。
             payment = new Payment();
             payment.setPayNo(genPayNo());
             payment.setOrderId(order.getId());
@@ -97,7 +99,23 @@ public class PayService {
             payment.setAmount(order.getPayAmount());
             payment.setStatus("WAIT");
             payment.setCreatedAt(LocalDateTime.now());
-            paymentMapper.insert(payment);
+            try {
+                paymentMapper.insert(payment);
+            } catch (org.springframework.dao.DuplicateKeyException dup) {
+                // MySQL RR 隔离级别下普通 SELECT 是快照读，可能看不到并发事务刚提交的支付单；
+                // 用 FOR UPDATE 当前读回查，确保拿到已存在的那条。
+                Payment existing = paymentMapper.selectOne(Wrappers.<Payment>lambdaQuery()
+                        .eq(Payment::getOrderId, order.getId())
+                        .orderByDesc(Payment::getCreatedAt)
+                        .last("limit 1 FOR UPDATE"));
+                if (existing == null) {
+                    throw BizException.pay("支付单并发创建失败，请重试");
+                }
+                payment = existing;
+                if ("SUCCESS".equals(payment.getStatus())) {
+                    throw BizException.pay("订单已支付，请勿重复支付");
+                }
+            }
         } else {
             payment.setChannel(req.getChannel());
             payment.setAmount(order.getPayAmount());
@@ -218,12 +236,19 @@ public class PayService {
             return;
         }
         PaymentChannel channel = registry.get(PayChannel.of(payment.getChannel()));
+        String finalTradeNo = tradeNo == null || tradeNo.isBlank() ? channel.genTradeNo(payment) : tradeNo;
+
+        // P0-4：条件更新抢占结算权（WAIT→SUCCESS 原子完成）。返回 0 表示另一并发请求
+        // 已结算，本请求直接返回，不再重复扣款 / 推进订单，实现天然幂等。
+        int rows = paymentMapper.settleIfWait(payNo, finalTradeNo);
+        if (rows == 0) {
+            log.info("[支付结算幂等] payNo={} 已被其它请求结算，跳过", payNo);
+            return;
+        }
 
         payment.setStatus("SUCCESS");
-        payment.setTradeNo(tradeNo == null || tradeNo.isBlank() ? channel.genTradeNo(payment) : tradeNo);
+        payment.setTradeNo(finalTradeNo);
         payment.setPaidAt(LocalDateTime.now());
-        paymentMapper.updateById(payment);
-
         Orders order = orderService.requireOrder(payment.getOrderNo());
         channel.onPaySuccess(payment, order);
         orderService.onPaid(order, payment);

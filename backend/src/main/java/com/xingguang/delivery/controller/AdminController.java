@@ -7,7 +7,9 @@ import com.xingguang.delivery.entity.*;
 import com.xingguang.delivery.service.AdminService;
 import com.xingguang.delivery.support.CurrentAdmin;
 import com.xingguang.delivery.support.TokenCodec;
+import com.xingguang.delivery.vo.AdminUserVO;
 import com.xingguang.delivery.vo.OrderVO;
+import com.xingguang.delivery.vo.PaymentVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.web.bind.annotation.*;
@@ -151,11 +153,11 @@ public class AdminController {
         return Result.ok(adminService.dispatchOverview());
     }
 
-    @Operation(summary = "用户列表（只读）")
+    @Operation(summary = "用户列表（只读，需登录）")
     @GetMapping("/users")
-    public Result<PageResult<AppUser>> users(@RequestParam(required = false) String keyword,
-                                             @RequestParam(required = false) Long pageNum,
-                                             @RequestParam(required = false) Long pageSize) {
+    public Result<PageResult<AdminUserVO>> users(@RequestParam(required = false) String keyword,
+                                                 @RequestParam(required = false) Long pageNum,
+                                                 @RequestParam(required = false) Long pageSize) {
         return Result.ok(adminService.users(keyword, pageNum, pageSize));
     }
 
@@ -168,10 +170,10 @@ public class AdminController {
         return Result.ok(adminService.complaints(status, type, pageNum, pageSize));
     }
 
-    @Operation(summary = "支付流水（只读）")
+    @Operation(summary = "支付流水（只读，需登录）")
     @GetMapping("/payments")
-    public Result<java.util.List<Payment>> payments(@RequestParam(required = false) Long pageNum,
-                                                   @RequestParam(required = false) Long pageSize) {
+    public Result<java.util.List<PaymentVO>> payments(@RequestParam(required = false) Long pageNum,
+                                                      @RequestParam(required = false) Long pageSize) {
         return Result.ok(adminService.payments(pageNum, pageSize));
     }
 }

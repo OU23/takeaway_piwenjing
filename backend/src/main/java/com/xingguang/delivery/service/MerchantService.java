@@ -121,32 +121,34 @@ public class MerchantService {
     @Transactional(rollbackFor = Exception.class)
     public ShopVO updateShop(Map<String, Object> patch) {
         Shop shop = requireMyShop();
-        if (patch.containsKey("name")) {
-            shop.setName(String.valueOf(patch.get("name")));
+        // B-21：null / 空白不再被 String.valueOf 写成字符串 "null"
+        if (patch.get("name") != null && !String.valueOf(patch.get("name")).isBlank()) {
+            shop.setName(String.valueOf(patch.get("name")).trim());
         }
         if (patch.containsKey("notice")) {
-            shop.setNotice(String.valueOf(patch.get("notice")));
+            shop.setNotice(patch.get("notice") == null ? null : String.valueOf(patch.get("notice")).trim());
         }
-        if (patch.containsKey("openTime")) {
-            shop.setOpenTime(String.valueOf(patch.get("openTime")));
+        if (patch.get("openTime") != null && !String.valueOf(patch.get("openTime")).isBlank()) {
+            shop.setOpenTime(String.valueOf(patch.get("openTime")).trim());
         }
-        if (patch.containsKey("closeTime")) {
-            shop.setCloseTime(String.valueOf(patch.get("closeTime")));
+        if (patch.get("closeTime") != null && !String.valueOf(patch.get("closeTime")).isBlank()) {
+            shop.setCloseTime(String.valueOf(patch.get("closeTime")).trim());
         }
+        // B-04：费用字段统一加非负与业务上限校验，防止负配送费把实付压到 1 分
         if (patch.containsKey("minPrice")) {
-            shop.setMinPrice(intOf(patch.get("minPrice")));
+            shop.setMinPrice(checkRange("起送价", intOf(patch.get("minPrice")), 0, 100000));
         }
         if (patch.containsKey("deliveryFee")) {
-            shop.setDeliveryFee(intOf(patch.get("deliveryFee")));
+            shop.setDeliveryFee(checkRange("配送费", intOf(patch.get("deliveryFee")), 0, 5000));
         }
         if (patch.containsKey("packFee")) {
-            shop.setPackFee(intOf(patch.get("packFee")));
+            shop.setPackFee(checkRange("打包费", intOf(patch.get("packFee")), 0, 500));
         }
         if (patch.containsKey("pickupEnabled")) {
-            shop.setPickupEnabled(intOf(patch.get("pickupEnabled")));
+            shop.setPickupEnabled(checkRange("自取开关", intOf(patch.get("pickupEnabled")), 0, 1));
         }
         if (patch.containsKey("pickupDiscount")) {
-            shop.setPickupDiscount(intOf(patch.get("pickupDiscount")));
+            shop.setPickupDiscount(checkRange("自取立减", intOf(patch.get("pickupDiscount")), 0, 5000));
         }
         if (patch.containsKey("status")) {
             String s = String.valueOf(patch.get("status"));
@@ -399,10 +401,19 @@ public class MerchantService {
             return n.intValue();
         }
         try {
-            return Integer.parseInt(String.valueOf(v));
+            return Integer.parseInt(String.valueOf(v).trim());
         } catch (NumberFormatException e) {
-            return 0;
+            // B-04：非法输入不再静默变 0（商家以为改成功，实际起送价等被清零）
+            throw BizException.shop("数值参数格式不合法：" + v);
         }
+    }
+
+    /** B-04：数值范围校验，超出抛业务异常 */
+    private static int checkRange(String name, int value, int min, int max) {
+        if (value < min || value > max) {
+            throw BizException.shop(name + "须在 " + min + " ~ " + max + " 之间，当前 " + value);
+        }
+        return value;
     }
 
     private static String genPickupCode() {

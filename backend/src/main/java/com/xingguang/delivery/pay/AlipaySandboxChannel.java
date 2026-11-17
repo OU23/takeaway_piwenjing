@@ -40,7 +40,8 @@ public class AlipaySandboxChannel implements PaymentChannel {
 
     @Override
     public boolean available() {
-        return true;
+        // B-11：未配置沙箱且模拟支付关闭时不可用，避免返回一个永远不会有回调的跳转链接
+        return configured() || (mock() && props.isMockPayEnabled());
     }
 
     @Override

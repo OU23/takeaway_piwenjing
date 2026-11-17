@@ -8,9 +8,12 @@ import com.xingguang.delivery.common.OrderStatus;
 import com.xingguang.delivery.common.PageResult;
 import com.xingguang.delivery.entity.*;
 import com.xingguang.delivery.mapper.*;
+import com.xingguang.delivery.common.Mask;
 import com.xingguang.delivery.support.CurrentAdmin;
 import com.xingguang.delivery.support.VoConverter;
+import com.xingguang.delivery.vo.AdminUserVO;
 import com.xingguang.delivery.vo.OrderVO;
+import com.xingguang.delivery.vo.PaymentVO;
 import com.xingguang.delivery.vo.ShopVO;
 import org.springframework.stereotype.Service;
 
@@ -209,15 +212,18 @@ public class AdminService {
         if (order == null) {
             throw com.xingguang.delivery.common.BizException.order("订单不存在：" + orderNo);
         }
+        // B-03：待支付订单无 → EXCEPTION 出边，直接禁止标记，避免用户进入无法支付也无法取消的死状态
+        if (OrderStatus.UNPAID.name().equals(order.getStatus())) {
+            throw com.xingguang.delivery.common.BizException.order("待支付订单不可标记为异常");
+        }
         OrderStatus cur = OrderStatus.of(order.getStatus());
         if (cur != null && ("COMPLETED".equals(order.getStatus()) || "CANCELED".equals(order.getStatus())
                 || "REFUNDED".equals(order.getStatus()) || "EXCEPTION".equals(order.getStatus()))) {
             throw com.xingguang.delivery.common.BizException.order("该订单状态不可标记为异常");
         }
-        order.setStatus(OrderStatus.EXCEPTION.name());
-        ordersMapper.updateById(order);
-        orderService.addLog(order, cur == null ? null : cur.name(), OrderStatus.EXCEPTION.name(),
-                "ADMIN", "平台标记异常：" + (note == null ? "" : note));
+        // 统一走状态机校验 + CAS 落库，与其余状态流转共用同一入口
+        orderService.transferStatus(order, OrderStatus.EXCEPTION, "ADMIN",
+                "平台标记异常：" + (note == null ? "" : note));
         return orderService.toVO(order, false);
     }
 
@@ -234,14 +240,21 @@ public class AdminService {
                 || "REFUNDED".equals(order.getStatus()))) {
             throw com.xingguang.delivery.common.BizException.order("该订单已终态，不可取消");
         }
+        // P0-4：CAS 抢占取消权（与用户取消共用同一状态条件），防止并发重复退款
+        String from = order.getStatus();
+        String cancelReason = reason == null ? "" : reason;
+        int rows = ordersMapper.cancelIfStatus(order.getId(), from,
+                OrderStatus.CANCELED.name(), cancelReason);
+        if (rows == 0) {
+            throw com.xingguang.delivery.common.BizException.order("订单状态已变更，请勿重复取消");
+        }
         // 后台取消同样要退款：否则用户付款后被平台单方面取消，钱会凭空消失
         boolean refunded = orderService.refundIfPaid(order);
 
         order.setStatus(OrderStatus.CANCELED.name());
-        order.setCancelReason(reason);
-        ordersMapper.updateById(order);
-        orderService.addLog(order, cur == null ? null : cur.name(), OrderStatus.CANCELED.name(),
-                "ADMIN", "平台取消订单：" + (reason == null ? "" : reason) + (refunded ? "（已原路退款）" : ""));
+        order.setCancelReason(cancelReason);
+        orderService.addLog(order, from, OrderStatus.CANCELED.name(),
+                "ADMIN", "平台取消订单：" + cancelReason + (refunded ? "（已原路退款）" : ""));
         return orderService.toVO(order, false);
     }
 
@@ -278,12 +291,26 @@ public class AdminService {
                 .orderByAsc(Dish::getCategoryId).orderByAsc(Dish::getSort));
     }
 
-    /** 支付流水（只读） */
-    public List<Payment> payments(Long pageNum, Long pageSize) {
+    /** 支付流水（只读，P0-1：返回 VO 而非实体） */
+    public List<PaymentVO> payments(Long pageNum, Long pageSize) {
         long pn = PageResult.normalizePageNum(pageNum);
         long ps = PageResult.normalizePageSize(pageSize);
         return paymentMapper.selectPage(new Page<>(pn, ps),
-                Wrappers.<Payment>lambdaQuery().orderByDesc(Payment::getCreatedAt)).getRecords();
+                Wrappers.<Payment>lambdaQuery().orderByDesc(Payment::getCreatedAt)).getRecords()
+                .stream().map(this::toPaymentVO).collect(Collectors.toList());
+    }
+
+    private PaymentVO toPaymentVO(Payment p) {
+        PaymentVO vo = new PaymentVO();
+        vo.setId(p.getId());
+        vo.setPayNo(p.getPayNo());
+        vo.setOrderNo(p.getOrderNo());
+        vo.setChannel(p.getChannel());
+        vo.setAmount(p.getAmount());
+        vo.setStatus(p.getStatus());
+        vo.setCreatedAt(p.getCreatedAt());
+        vo.setPaidAt(p.getPaidAt());
+        return vo;
     }
 
     /** 菜品上 / 下架切换（仅管理角色） */
@@ -400,8 +427,8 @@ public class AdminService {
         return result;
     }
 
-    /** 用户列表（只读） */
-    public PageResult<AppUser> users(String keyword, Long pageNum, Long pageSize) {
+    /** 用户列表（只读，P0-1：返回脱敏 VO，杜绝 passwordHash / email / 明文手机号外泄） */
+    public PageResult<AdminUserVO> users(String keyword, Long pageNum, Long pageSize) {
         long pn = PageResult.normalizePageNum(pageNum);
         long ps = PageResult.normalizePageSize(pageSize);
         LambdaQueryWrapper<AppUser> q = Wrappers.<AppUser>lambdaQuery().orderByDesc(AppUser::getCreatedAt);
@@ -410,7 +437,20 @@ public class AdminService {
             q.and(w -> w.like(AppUser::getPhone, kw).or().like(AppUser::getNickname, kw));
         }
         IPage<AppUser> page = appUserMapper.selectPage(new Page<>(pn, ps), q);
-        return PageResult.of(page.getTotal(), pn, ps, page.getRecords());
+        List<AdminUserVO> list = page.getRecords().stream().map(u -> {
+            AdminUserVO vo = new AdminUserVO();
+            vo.setId(u.getId());
+            vo.setUsername(u.getUsername());
+            vo.setNickname(u.getNickname());
+            vo.setAvatar(u.getAvatar());
+            vo.setPhone(Mask.phone(u.getPhone()));
+            vo.setMemberLevel(u.getMemberLevel());
+            vo.setBalance(u.getBalance());
+            vo.setGrowth(u.getGrowth());
+            vo.setCreatedAt(u.getCreatedAt());
+            return vo;
+        }).collect(Collectors.toList());
+        return PageResult.of(page.getTotal(), pn, ps, list);
     }
 
     /** 投诉列表（只读） */

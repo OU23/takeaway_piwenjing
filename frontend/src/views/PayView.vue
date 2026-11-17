@@ -9,14 +9,17 @@
     <template v-else-if="paid">
       <div class="paid-wrap">
         <div class="paid-icon">
-          <Icon name="check" :size="38" color="#fff" />
+          <Icon :name="orderClosed ? 'close' : 'check'" :size="38" color="#fff" />
         </div>
-        <div class="paid-title">支付成功</div>
-        <div class="price mt-8" style="font-size: 26px">
+        <!-- B-23/F-02：区分待支付/已支付/已关闭三态，不再把关闭订单显示成「支付成功」 -->
+        <div class="paid-title">{{ paidTitle }}</div>
+        <div v-if="!orderClosed" class="price mt-8" style="font-size: 26px">
           <span class="price__sym">¥</span>{{ yuan(order.payAmount) }}
         </div>
         <div class="text-aux mt-8">
-          {{ order.fulfillType === 'PICKUP' ? '商家备餐完成后将下发取餐码' : '商家接单后将尽快为您配送' }}
+          {{ orderClosed
+            ? '该订单已关闭，无需继续支付'
+            : (order.fulfillType === 'PICKUP' ? '商家备餐完成后将下发取餐码' : '商家接单后将尽快为您配送') }}
         </div>
 
         <div class="card mt-16" style="width: 100%">
@@ -169,6 +172,9 @@ const left = ref(900)
 const selectedChannel = computed(() => channels.value.find(c => c.code === channel.value))
 const channelLabel = computed(() => selectedChannel.value?.label || channel.value)
 const leftText = computed(() => fmtDuration(left.value))
+// B-23/F-02：已关闭（取消/退款）与已支付区分开
+const orderClosed = computed(() => ['CANCELED', 'REFUNDED', 'PART_REFUNDED', 'EXCEPTION'].includes(order.value.status))
+const paidTitle = computed(() => orderClosed.value ? '订单已关闭' : '支付成功')
 
 let timer = null
 

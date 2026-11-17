@@ -277,7 +277,8 @@ CREATE TABLE payment (
     deleted    TINYINT     NOT NULL DEFAULT 0,
     PRIMARY KEY (id),
     UNIQUE KEY uk_pay_no (pay_no),
-    KEY idx_order (order_id)
+    -- P0-4：一单一支付单，防止并发 prepay 产生两条 SUCCESS 支付单
+    UNIQUE KEY uk_order (order_id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT ='支付单';
 
 -- ---------------------------------------------------------------------

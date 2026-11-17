@@ -4,6 +4,7 @@ import com.xingguang.delivery.common.BizException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import java.security.SecureRandom;
@@ -81,6 +82,22 @@ public class SmsCodeService {
         // 真实网关接入点：此处调用短信服务商 API，失败需抛异常
         log.info("[短信] 已向 {} 发送验证码", maskPhone(phone));
         return new SendResult(TTL_SECONDS, RESEND_SECONDS, null);
+    }
+
+    /** B-13：定期清理过期验证码，避免只发不验的号码永久驻留内存 */
+    @Scheduled(fixedDelay = 60_000)
+    public void cleanExpired() {
+        long now = System.currentTimeMillis();
+        int removed = 0;
+        for (Map.Entry<String, Entry> e : store.entrySet()) {
+            if (now > e.getValue().expireAt) {
+                store.remove(e.getKey(), e.getValue());
+                removed++;
+            }
+        }
+        if (removed > 0) {
+            log.info("[短信] 清理过期验证码 {} 条", removed);
+        }
     }
 
     /** 校验验证码；通过后立即作废，防止重放 */

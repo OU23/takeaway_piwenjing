@@ -75,34 +75,33 @@ public class BalanceChannel implements PaymentChannel {
 
     @Override
     public void onPaySuccess(Payment payment, Orders order) {
-        AppUser user = userMapper.selectById(order.getUserId());
-        int before = user.getBalance() == null ? 0 : user.getBalance();
-        if (before < payment.getAmount()) {
+        // P0-4：原子扣款，余额不足与扣减在同一条 SQL 判定，杜绝并发下读-改-写覆盖
+        int rows = userMapper.debitBalance(order.getUserId(), payment.getAmount());
+        if (rows == 0) {
             throw BizException.pay("钱包余额不足，扣款失败");
         }
-        user.setBalance(before - payment.getAmount());
-        userMapper.updateById(user);
-        log.info("[余额支付] 扣款成功 userId={} 扣 {} 分，余额 {} → {}",
-                user.getId(), payment.getAmount(), before, user.getBalance());
+        AppUser user = userMapper.selectById(order.getUserId());
+        log.info("[余额支付] 扣款成功 userId={} 扣 {} 分，当前余额 {}",
+                order.getUserId(), payment.getAmount(),
+                user == null ? "?" : user.getBalance());
     }
 
     /**
-     * 退款：把支付金额加回钱包。
+     * 退款：把支付金额加回钱包（P0-4 原子退回）。
      *
-     * <p>调用方（OrderService.cancel）已保证只在支付单状态为 SUCCESS 时调用，
-     * 并把状态改成 REFUNDED，所以这里不需要再判重；但仍然读库校验一次，
-     * 避免并发下同一支付单被退两次。
+     * <p>真正的「防重复退」由上游 refundIfPaid 的条件更新
+     * （{@code payment.status SUCCESS→REFUNDED}）保证：只有抢到状态流转权的请求
+     * 才会走到这里。本方法用原子 SQL 加钱，不再做读-改-写。
      */
     @Override
     public void onRefund(Payment payment, Orders order) {
-        AppUser user = userMapper.selectById(order.getUserId());
-        if (user == null) {
+        int rows = userMapper.creditBalance(order.getUserId(), payment.getAmount());
+        if (rows == 0) {
             throw BizException.pay("退款失败：用户不存在");
         }
-        int before = user.getBalance() == null ? 0 : user.getBalance();
-        user.setBalance(before + payment.getAmount());
-        userMapper.updateById(user);
-        log.info("[余额退款] userId={} 退回 {} 分，余额 {} → {}",
-                user.getId(), payment.getAmount(), before, user.getBalance());
+        AppUser user = userMapper.selectById(order.getUserId());
+        log.info("[余额退款] userId={} 退回 {} 分，当前余额 {}",
+                order.getUserId(), payment.getAmount(),
+                user == null ? "?" : user.getBalance());
     }
 }

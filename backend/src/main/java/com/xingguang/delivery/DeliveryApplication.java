@@ -3,6 +3,7 @@ package com.xingguang.delivery;
 import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 /**
  * 数创星光外卖 · 原型后端启动类。
@@ -12,6 +13,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
  */
 @SpringBootApplication
 @MapperScan("com.xingguang.delivery.mapper")
+@EnableScheduling // B-13/B-24：启用定时任务（短信过期清理、超时订单自动取消）
 public class DeliveryApplication {
 
     public static void main(String[] args) {

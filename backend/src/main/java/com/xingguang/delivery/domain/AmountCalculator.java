@@ -82,11 +82,21 @@ public final class AmountCalculator {
         }
 
         // 6) 优惠合计与实付
+        // B-09：保底时按比例/顺序截断子优惠，保证 discount = fullReduce + pickupDiscount 恒成立
+        int maxDiscount = itemAmount + packFee + vo.getDeliveryFee() - 1;
+        int fullReduce = vo.getFullReduceAmount();
+        int pickupDiscount = vo.getPickupDiscountAmount();
+        if (fullReduce + pickupDiscount > maxDiscount) {
+            int remain = Math.max(maxDiscount, 0);
+            int newFull = Math.min(fullReduce, remain);
+            int newPickup = Math.min(pickupDiscount, remain - newFull);
+            vo.setFullReduceAmount(newFull);
+            vo.setPickupDiscountAmount(newPickup);
+        }
         int discount = vo.getFullReduceAmount() + vo.getPickupDiscountAmount();
         int pay = itemAmount + packFee + vo.getDeliveryFee() - discount;
         if (pay < 1) {
             pay = 1;
-            discount = itemAmount + packFee + vo.getDeliveryFee() - 1;
         }
         vo.setDiscountAmount(discount);
         vo.setPayAmount(pay);

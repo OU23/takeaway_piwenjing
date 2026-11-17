@@ -63,10 +63,10 @@ xingguang:
   # CORS 白名单（H3）：逗号分隔；生产用 XG_CORS_ORIGINS 注入正式域名，留空则仅放行本机 dev server
   cors:
     allowed-origins: ${XG_CORS_ORIGINS:}
-  # 模拟支付通道总开关：生产环境必须为 false（SRS 9.3，启动自检会告警）
-  mock-pay-enabled: true
-  # 模拟短信：开发环境固定验证码
-  mock-sms-enabled: true
+  # 模拟支付通道总开关（P0-2 安全默认）：默认 false，可用 XG_MOCK_PAY=true 显式开启本地演示
+  mock-pay-enabled: ${XG_MOCK_PAY:false}
+  # 模拟短信（P0-2 安全默认）：默认 false，可用 XG_MOCK_SMS=true 显式开启；验证码见下
+  mock-sms-enabled: ${XG_MOCK_SMS:false}
   mock-sms-code: "8888"
   # 高德地理编码（REST）：key 走环境变量注入，不再入库（H4）
   amap:
@@ -81,9 +81,11 @@ xingguang:
   # AK/SK 走环境变量注入，避免明文入库；未填写时上传接口返回明确提示，不影响其它功能启动。
   oss:
     enabled: true
-    endpoint: http://192.168.35.120:9000
+    # 后端访问 MinIO 的地址（S3 API）；可用环境变量覆盖，换机器/换网络无需改代码
+    endpoint: ${XG_OSS_ENDPOINT:http://127.0.0.1:9000}
     # 桶公开读时的直链前缀（<public-base-url>/<bucket>/<objectKey>）；留空则返回临时签名 URL
-    public-base-url: http://192.168.35.120:9000
+    # 局域网/手机访问时，设为宿主机可被访问的 IP，例如 http://192.168.34.31:9000
+    public-base-url: ${XG_OSS_PUBLIC_BASE_URL:http://127.0.0.1:9000}
     bucket: xingguang-oss
     access-key: ${XG_OSS_ACCESS_KEY:}
     secret-key: ${XG_OSS_SECRET_KEY:}

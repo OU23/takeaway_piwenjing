@@ -206,7 +206,9 @@ public class OrderService {
         if (fulfillType == FulfillType.DELIVERY) {
             UserAddress address = resolveAddress(userId, req.getAddressId());
             receiverName = address.getContact();
-            receiverPhone = Mask.phone(address.getPhone());
+            // P0-3：落库存明文，脱敏只在出网关的 VO 层做。
+            // 存脱敏串会导致真实号码不可逆丢失，骑手 / 商家 / 客服永远无法联系顾客。
+            receiverPhone = address.getPhone();
             receiverAddress = address.getDetail();
         } else {
             receiverName = "到店自取";
@@ -332,15 +334,23 @@ public class OrderService {
         OrderStateMachine.require(type, order.getStatus(), OrderStatus.CANCELED);
 
         String from = order.getStatus();
-        // 先退款再落状态：退款抛异常时事务回滚，订单仍是原状态，用户可以重试，
+        String cancelReason = reason == null || reason.isBlank() ? "用户主动取消" : reason;
+
+        // P0-4：先以 CAS 抢占订单取消权（status=from → CANCELED），抢不到说明并发请求
+        // 已处理，本请求直接失败回滚，杜绝两个并发取消各自退款一次。
+        int rows = ordersMapper.cancelIfStatus(order.getId(), from,
+                OrderStatus.CANCELED.name(), cancelReason);
+        if (rows == 0) {
+            throw BizException.order("订单状态已变更，请勿重复取消");
+        }
+        // CAS 成功后再退款：退款抛异常时事务整体回滚（含上面的状态更新），
         // 不会出现「订单已取消但钱没退」的中间态。
         boolean refunded = refundIfPaid(order);
 
         order.setStatus(OrderStatus.CANCELED.name());
-        order.setCancelReason(reason == null || reason.isBlank() ? "用户主动取消" : reason);
-        ordersMapper.updateById(order);
+        order.setCancelReason(cancelReason);
         addLog(order, from, OrderStatus.CANCELED.name(), "USER",
-                order.getCancelReason() + (refunded ? "（已原路退款）" : ""));
+                cancelReason + (refunded ? "（已原路退款）" : ""));
         return toVO(order, true);
     }
 
@@ -358,12 +368,18 @@ public class OrderService {
         if (payment == null) {
             return false;
         }
+        // P0-4：条件更新抢占退款权（SUCCESS→REFUNDED 原子完成），返回 0 表示另一并发
+        // 请求已退款，本请求跳过，避免余额被退两次。
+        int rows = paymentMapper.refundIfSuccess(payment.getPayNo());
+        if (rows == 0) {
+            log.warn("[退款幂等] payNo={} 已被其它请求退款，跳过", payment.getPayNo());
+            return false;
+        }
         PaymentChannel channel = channelRegistry.get(PayChannel.of(payment.getChannel()));
         channel.onRefund(payment, order);
 
         payment.setStatus("REFUNDED");
         payment.setRefundedAt(LocalDateTime.now());
-        paymentMapper.updateById(payment);
         log.info("[订单取消退款] orderNo={} payNo={} channel={} 退回 {} 分",
                 order.getOrderNo(), payment.getPayNo(), payment.getChannel(), payment.getAmount());
         return true;
@@ -509,8 +525,12 @@ public class OrderService {
         FulfillType type = FulfillType.of(order.getFulfillType());
         OrderStateMachine.require(type, order.getStatus(), to);
         String from = order.getStatus();
+        // P0-4：CAS 条件流转，抢不到说明状态已被并发请求改变，拒绝重复推进
+        int rows = ordersMapper.transitionStatus(order.getId(), from, to.name());
+        if (rows == 0) {
+            throw BizException.order("订单状态已变更，操作未生效，请刷新后重试");
+        }
         order.setStatus(to.name());
-        ordersMapper.updateById(order);
         addLog(order, from, to.name(), operator, remark);
     }
 
@@ -614,7 +634,8 @@ public class OrderService {
         vo.setDiscountAmount(order.getDiscountAmount());
         vo.setPayAmount(order.getPayAmount());
         vo.setReceiverName(order.getReceiverName());
-        vo.setReceiverPhone(order.getReceiverPhone());
+        // P0-3：库里存明文，出网关前统一脱敏（Mask.phone 对已脱敏串幂等，兼容历史数据）
+        vo.setReceiverPhone(Mask.phone(order.getReceiverPhone()));
         vo.setReceiverAddress(order.getReceiverAddress());
         vo.setPickupCode(order.getPickupCode());
         vo.setRemark(order.getRemark());

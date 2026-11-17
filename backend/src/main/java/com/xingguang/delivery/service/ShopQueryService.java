@@ -27,16 +27,23 @@ public class ShopQueryService {
     private final DishCategoryMapper dishCategoryMapper;
     private final DishSpecMapper dishSpecMapper;
     private final PlatformCategoryMapper platformCategoryMapper;
+    private final ShopQualityMapper shopQualityMapper;
+    private final ShopTraceMapper shopTraceMapper;
+    private final ShopQualityLogMapper shopQualityLogMapper;
     private final VoConverter converter;
 
     public ShopQueryService(ShopMapper shopMapper, DishMapper dishMapper, DishCategoryMapper dishCategoryMapper,
                             DishSpecMapper dishSpecMapper, PlatformCategoryMapper platformCategoryMapper,
-                            VoConverter converter) {
+                            ShopQualityMapper shopQualityMapper, ShopTraceMapper shopTraceMapper,
+                            ShopQualityLogMapper shopQualityLogMapper, VoConverter converter) {
         this.shopMapper = shopMapper;
         this.dishMapper = dishMapper;
         this.dishCategoryMapper = dishCategoryMapper;
         this.dishSpecMapper = dishSpecMapper;
         this.platformCategoryMapper = platformCategoryMapper;
+        this.shopQualityMapper = shopQualityMapper;
+        this.shopTraceMapper = shopTraceMapper;
+        this.shopQualityLogMapper = shopQualityLogMapper;
         this.converter = converter;
     }
 
@@ -96,7 +103,9 @@ public class ShopQueryService {
             case "minprice" -> Comparator.comparing(Shop::getMinPrice);
             default -> Comparator.comparing(Shop::getDistanceKm);
         };
-        return shops.stream().sorted(comparator).map(converter::toShopVO).collect(Collectors.toList());
+        List<ShopVO> vos = shops.stream().sorted(comparator).map(converter::toShopVO).collect(Collectors.toList());
+        fillQuality(vos);
+        return vos;
     }
 
     /** 附近门店：按经纬度返回半径内的门店，按距离升序（distanceKm 会写入 VO）。 */
@@ -108,11 +117,105 @@ public class ShopQueryService {
             double d = haversineKm(lat, lng, s.getLat().doubleValue(), s.getLng().doubleValue());
             s.setDistanceKm(java.math.BigDecimal.valueOf(d));
         }
-        return shops.stream()
+        List<ShopVO> vos = shops.stream()
                 .filter(s -> s.getDistanceKm().doubleValue() <= radius)
                 .sorted(Comparator.comparing(Shop::getDistanceKm))
                 .map(converter::toShopVO)
                 .collect(Collectors.toList());
+        fillQuality(vos);
+        return vos;
+    }
+
+    /** 批量补齐「品质堂食」认证信息，避免门店列表出现 N+1 查询。 */
+    private void fillQuality(List<ShopVO> vos) {
+        if (vos == null || vos.isEmpty()) {
+            return;
+        }
+        List<Long> ids = vos.stream().map(ShopVO::getId)
+                .filter(java.util.Objects::nonNull).collect(Collectors.toList());
+        if (ids.isEmpty()) {
+            return;
+        }
+        Map<Long, ShopQuality> qm = shopQualityMapper.selectBatchIds(ids).stream()
+                .collect(Collectors.toMap(ShopQuality::getShopId, q -> q, (a, b) -> a));
+        for (ShopVO vo : vos) {
+            ShopQuality q = qm.get(vo.getId());
+            vo.setQualityCertified(q != null && q.getCertified() != null && q.getCertified() == 1);
+            vo.setHygieneGrade(q == null ? null : q.getGrade());
+        }
+    }
+
+    /**
+     * 堂食「品质档案」：食安等级 + 环境卫生服务评分 + 食材溯源 + 顾客反馈改进记录。
+     * 未建档的门店返回 certified=false，前端据此不展示档案卡片。
+     */
+    public QualityVO quality(Long shopId) {
+        Shop shop = shopMapper.selectById(shopId);
+        if (shop == null || (shop.getDeleted() != null && shop.getDeleted() == 1)) {
+            throw new BizException(404, "门店不存在");
+        }
+        QualityVO vo = new QualityVO();
+        vo.setShopId(shopId);
+
+        ShopQuality q = shopQualityMapper.selectById(shopId);
+        if (q == null) {
+            vo.setCertified(false);
+            return vo;
+        }
+        vo.setCertified(q.getCertified() != null && q.getCertified() == 1);
+        vo.setGrade(q.getGrade());
+        vo.setGradeLabel(gradeLabel(q.getGrade()));
+        vo.setInspectOrg(q.getInspectOrg());
+        vo.setInspectDate(q.getInspectDate());
+        vo.setHygieneScore(q.getHygieneScore());
+        vo.setEnvScore(q.getEnvScore());
+        vo.setServiceScore(q.getServiceScore());
+        vo.setPromise(q.getPromise());
+        vo.setUpdatedAt(q.getUpdatedAt());
+
+        vo.setTraces(shopTraceMapper.selectList(Wrappers.<ShopTrace>lambdaQuery()
+                        .eq(ShopTrace::getShopId, shopId)
+                        .orderByAsc(ShopTrace::getSort))
+                .stream().map(t -> {
+                    QualityVO.TraceItem item = new QualityVO.TraceItem();
+                    item.setId(t.getId());
+                    item.setIngredient(t.getIngredient());
+                    item.setOrigin(t.getOrigin());
+                    item.setSupplier(t.getSupplier());
+                    item.setVerified(t.getVerified() != null && t.getVerified() == 1);
+                    item.setBatchNo(t.getBatchNo());
+                    item.setInspectResult(t.getInspectResult());
+                    item.setInspectDate(t.getInspectDate());
+                    item.setCertNo(t.getCertNo());
+                    return item;
+                }).collect(Collectors.toList()));
+
+        vo.setLogs(shopQualityLogMapper.selectList(Wrappers.<ShopQualityLog>lambdaQuery()
+                        .eq(ShopQualityLog::getShopId, shopId)
+                        .orderByDesc(ShopQualityLog::getCreatedAt))
+                .stream().map(l -> {
+                    QualityVO.LogItem item = new QualityVO.LogItem();
+                    item.setFeedback(l.getFeedback());
+                    item.setAction(l.getAction());
+                    item.setStatus(l.getStatus());
+                    item.setStatusLabel("DONE".equals(l.getStatus()) ? "已改善" : "跟进中");
+                    item.setCreatedAt(l.getCreatedAt());
+                    return item;
+                }).collect(Collectors.toList()));
+
+        return vo;
+    }
+
+    private static String gradeLabel(String grade) {
+        if (grade == null) {
+            return "";
+        }
+        return switch (grade.toUpperCase()) {
+            case "A" -> "A级 · 优秀";
+            case "B" -> "B级 · 良好";
+            case "C" -> "C级 · 待整改";
+            default -> grade;
+        };
     }
 
     /** 两点间距离（km），Haversine 公式。 */

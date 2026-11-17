@@ -21,6 +21,11 @@ public class ShopVO {
     private String address;
     private String notice;
 
+    /** 是否已通过「品质堂食」认证（来源 shop_quality.certified） */
+    private Boolean qualityCertified;
+    /** 食安等级 A/B/C（来源 shop_quality.grade），未建档为 null */
+    private String hygieneGrade;
+
     private String openTime;
     private String closeTime;
     /** OPEN 营业 / CLOSED 打烊 */

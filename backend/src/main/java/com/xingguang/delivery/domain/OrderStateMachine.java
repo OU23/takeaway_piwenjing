@@ -25,7 +25,8 @@ public final class OrderStateMachine {
     static {
         // ---------------- 平台配送单 ----------------
         transition(FulfillType.DELIVERY, UNPAID, WAIT_ACCEPT, CANCELED);
-        transition(FulfillType.DELIVERY, WAIT_ACCEPT, PREPARING, REFUNDED, CANCELED);
+        // B-03：补齐 EXCEPTION 入边，避免 markException 改走状态机后原本可标记的单被拒
+        transition(FulfillType.DELIVERY, WAIT_ACCEPT, PREPARING, EXCEPTION, REFUNDED, CANCELED);
         transition(FulfillType.DELIVERY, PREPARING, WAIT_PICKUP, EXCEPTION, REFUNDED, CANCELED);
         transition(FulfillType.DELIVERY, WAIT_PICKUP, DELIVERING, EXCEPTION, REFUNDED);
         transition(FulfillType.DELIVERY, DELIVERING, DELIVERED, EXCEPTION, REFUNDED);
@@ -35,8 +36,9 @@ public final class OrderStateMachine {
 
         // ---------------- 到店自取单 ----------------
         transition(FulfillType.PICKUP, UNPAID, WAIT_ACCEPT, CANCELED);
-        transition(FulfillType.PICKUP, WAIT_ACCEPT, PREPARING, REFUNDED, CANCELED);
-        transition(FulfillType.PICKUP, PREPARING, WAIT_MEAL, REFUNDED, CANCELED);
+        // B-03：自取单同样补齐 EXCEPTION 入边，与配送单保持对称
+        transition(FulfillType.PICKUP, WAIT_ACCEPT, PREPARING, EXCEPTION, REFUNDED, CANCELED);
+        transition(FulfillType.PICKUP, PREPARING, WAIT_MEAL, EXCEPTION, REFUNDED, CANCELED);
         transition(FulfillType.PICKUP, WAIT_MEAL, PICKED, REFUNDED, EXCEPTION);
         transition(FulfillType.PICKUP, PICKED, COMPLETED, PART_REFUNDED);
         transition(FulfillType.PICKUP, EXCEPTION, REFUNDED, CANCELED);
@@ -156,8 +158,13 @@ public final class OrderStateMachine {
             case PICKED -> actions.add("CONFIRM");
             case COMPLETED -> actions.add("REBUY");
             case CANCELED, REFUNDED, PART_REFUNDED -> actions.add("REBUY");
+            case EXCEPTION -> {
+                // B-19：异常单给用户自助出口，避免永久卡死。
+                // 状态机已允许 EXCEPTION → CANCELED（两类履约均可），走 cancel 会原路退款。
+                actions.add("CANCEL");
+            }
             default -> {
-                // 异常等状态不提供用户侧操作
+                // 其余状态不提供用户侧操作
             }
         }
         return actions;

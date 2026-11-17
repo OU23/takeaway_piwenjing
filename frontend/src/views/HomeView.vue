@@ -20,12 +20,13 @@
       </div>
       <div class="home-head__tabs">
         <span
-          v-for="(t, i) in channels"
-          :key="t"
+          v-for="t in channels"
+          :key="t.key"
           class="home-head__tab"
-          :class="{ 'home-head__tab--on': i === 0 }"
+          :class="{ 'home-head__tab--on': channel === t.key }"
+          @click="switchChannel(t.key)"
         >
-          {{ t }}
+          {{ t.label }}
         </span>
       </div>
     </div>
@@ -115,7 +116,7 @@
       <!-- 附近好店 -->
       <div class="section-title">
         附近好店
-        <small>{{ shops.length }} 家</small>
+        <small>{{ visibleShops.length }} 家</small>
       </div>
 
       <div class="sorts">
@@ -137,7 +138,7 @@
       <template v-else>
         <div :class="{ 'is-switching': sorting }">
           <RichShopCard
-            v-for="s in shops"
+            v-for="s in visibleShops"
             :key="s.id"
             :shop="s"
             :dishes="dishMap[s.id] || []"
@@ -148,10 +149,10 @@
           />
         </div>
         <EmptyState
-          v-if="!shops.length"
+          v-if="!visibleShops.length"
           icon="store"
-          title="附近暂无门店"
-          desc="接口未连通或稍后再试"
+          :title="emptyText.title"
+          :desc="emptyText.desc"
           action="重新加载"
           @action="reload"
         />
@@ -166,7 +167,7 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import Icon from '../components/Icon.vue'
 import PhImage from '../components/PhImage.vue'
@@ -184,7 +185,12 @@ defineOptions({ name: 'HomeView' })
 const router = useRouter()
 
 /** 头部频道页签（视觉对齐京东外卖式首页） */
-const channels = ['星光外卖', '品质堂食', '热菜现炒']
+const channels = [
+  { key: 'all', label: '星光外卖' },
+  { key: 'dinein', label: '品质堂食' },
+  { key: 'stirfry', label: '热菜现炒' }
+]
+const channel = ref('all')
 
 const home = ref({})
 const shops = ref([])
@@ -193,7 +199,48 @@ const sorting = ref(false)
 const sort = ref('recommend')
 /** 每家店的热销商品（富卡片底部横滑用），key = shopId */
 const dishMap = ref({})
+/** 每家店的全部商品（频道筛选用，不受热销截断影响），key = shopId */
+const dishIndex = ref({})
 const app = useAppStore()
+
+/** 「热菜现炒」判定：菜名或标签命中现炒类关键词 */
+const STIRFRY_RE = /现炒|热炒|小炒|干锅|锅气|铁板|爆炒|炒/
+
+/**
+ * 频道筛选（只读现有字段，不改库、不改接口）：
+ * - 星光外卖：全部门店
+ * - 品质堂食：评分 ≥ 4.8 且支持到店自取
+ * - 热菜现炒：存在菜名/标签命中现炒类关键词的商品
+ */
+const visibleShops = computed(() => {
+  const list = shops.value
+  if (channel.value === 'dinein') {
+    return list.filter(s => Number(s.rating) >= 4.8 && !!s.pickupEnabled)
+  }
+  if (channel.value === 'stirfry') {
+    return list.filter(s => {
+      const dishes = dishIndex.value[s.id] || []
+      return dishes.some(d => STIRFRY_RE.test(d.name || '') || STIRFRY_RE.test(d.tags || ''))
+    })
+  }
+  return list
+})
+
+/** 空态文案：按频道给出更准确的提示 */
+const emptyText = computed(() => {
+  if (channel.value === 'dinein') {
+    return { title: '暂无品质堂食门店', desc: '评分 4.8 以上且支持到店自取的门店会显示在这里' }
+  }
+  if (channel.value === 'stirfry') {
+    return { title: '暂无热菜现炒门店', desc: '主营现炒、干锅类菜品的门店会显示在这里' }
+  }
+  return { title: '附近暂无门店', desc: '接口未连通或稍后再试' }
+})
+
+function switchChannel(key) {
+  if (channel.value === key) return
+  channel.value = key
+}
 
 const bannersEl = ref(null)
 const bannerIndex = ref(0)
@@ -280,14 +327,18 @@ async function switchSort(key) {
 async function loadDishes(list) {
   const details = await Promise.all(list.map(s => getShopDetail(s.id).catch(() => null)))
   const map = {}
+  const index = {}
   details.forEach(d => {
     if (!d || !d.data) return
-    map[d.data.shop.id] = (d.data.dishes || [])
+    const all = d.data.dishes || []
+    index[d.data.shop.id] = all
+    map[d.data.shop.id] = all
       .filter(x => !x.soldOut)
       .sort((a, b) => (b.monthSales || 0) - (a.monthSales || 0))
       .slice(0, 6)
   })
   dishMap.value = map
+  dishIndex.value = index
 }
 
 /** 富卡片「＋」：无规格直接加购，有规格进店选规格（与搜索页一致） */
@@ -417,6 +468,8 @@ function onCategory(c) {
   padding-bottom: 4px;
   color: rgba(255, 255, 255, .78);
   font-size: var(--fs-body);
+  cursor: pointer;
+  transition: color .15s;
 }
 
 .home-head__tab--on {

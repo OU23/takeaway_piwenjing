@@ -327,6 +327,8 @@ const fulfillType = ref('DELIVERY')
 const remark = ref('')
 const ready = ref(false)
 const submitting = ref(false)
+// B-10/F-01：幂等键在进入结算页时生成一次，超时/失败重试复用同一 key，避免重复下单
+const orderKey = ref(uuid())
 const addrOpen = ref(false)
 const appointment = ref(false)
 const addrFormOpen = ref(false)
@@ -454,11 +456,12 @@ async function submit() {
       remark: remark.value || null
     }
     if (fulfillType.value === 'DELIVERY') body.addressId = addressId.value
-    // 幂等键：重复点击 / 网络重试不会产生重复订单（SRS 9.6）
-    const r = await submitOrder(body, uuid())
+    // B-10/F-01：复用进入结算页时生成的幂等键；超时后重试仍是同一笔，后端返回已有订单
+    const r = await submitOrder(body, orderKey.value)
     app.refreshCartCount()
     toast('下单成功，请完成支付', 'success')
-    router.replace(`/pay/${r.data.orderNo}`)
+    await router.replace(`/pay/${r.data.orderNo}`)
+    orderKey.value = uuid() // 为「再来一单」准备新 key
   } catch (e) {
     /* 错误提示已由拦截器统一处理 */
   } finally {

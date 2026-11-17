@@ -23,8 +23,12 @@ const ROUTES = [
 ]
 
 function pick(url) {
-  const u = url || '/'
-  return ROUTES.find(r => u.startsWith(r.prefix)) || ROUTES[ROUTES.length - 1]
+  const u = (url || '/').split('?')[0]
+  // B-22：按路径段精确匹配，避免 /apifoo 误命中 /api。
+  // 兜底路由 prefix='/' 需单独处理（否则 startsWith('//') 恒 false）。
+  return ROUTES.find(r => r.prefix === '/'
+    ? true
+    : (u === r.prefix || u.startsWith(r.prefix + '/'))) || ROUTES[ROUTES.length - 1]
 }
 
 const server = http.createServer((req, res) => {

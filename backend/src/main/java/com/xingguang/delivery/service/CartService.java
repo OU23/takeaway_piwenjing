@@ -60,13 +60,22 @@ public class CartService {
             line.setId(c.getId());
             line.setDishId(c.getDishId());
             line.setSpecText(c.getSpecText());
-            line.setUnitPrice(c.getUnitPrice());
             line.setQuantity(c.getQuantity());
-            line.setAmount(c.getUnitPrice() * c.getQuantity());
             Dish dish = dishMapper.selectById(c.getDishId());
             if (dish != null) {
+                // B-26：购物车也按服务端最新价 + 规格重算，与结算页口径一致，
+                // 避免商家改价后出现「购物车 ¥20 / 结算 ¥25」的信任问题
+                List<DishSpec> specs = resolveSpecs(dish.getId(), parseSpecIds(c.getSpecIds()));
+                int latestPrice = dish.getPrice() + specs.stream()
+                        .mapToInt(s -> s.getPriceDelta() == null ? 0 : s.getPriceDelta()).sum();
+                line.setUnitPrice(latestPrice);
+                line.setAmount(latestPrice * c.getQuantity());
                 line.setDishName(dish.getName());
                 line.setDishImage(dish.getImage());
+            } else {
+                // 商品已下架：沿用快照价展示，结算时会拒绝下单
+                line.setUnitPrice(c.getUnitPrice());
+                line.setAmount(c.getUnitPrice() * c.getQuantity());
             }
             lines.add(line);
             itemAmount += line.getAmount();
