@@ -19,7 +19,9 @@ import com.xingguang.delivery.vo.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -57,37 +59,46 @@ public class OrderService {
         GROUP_STATUS.put("退款售后", List.of("CANCELED", "REFUNDED", "PART_REFUNDED"));
     }
 
+    /** 幂等场景标识，与 idempotency_record.scene 对应 */
+    private static final String SCENE_ORDER_CREATE = "ORDER_CREATE";
+
+    /** 并发同 key 时最多等待轮数（每轮 100ms）：常见情况下几十毫秒内就能拿到对方的单号 */
+    private static final int IDEM_WAIT_ROUNDS = 15;
+
     private final OrdersMapper ordersMapper;
     private final OrderItemMapper orderItemMapper;
     private final OrderStatusLogMapper logMapper;
     private final ShopMapper shopMapper;
     private final UserAddressMapper addressMapper;
-    private final IdempotencyRecordMapper idemMapper;
+    private final IdempotencyService idemService;
     private final PaymentMapper paymentMapper;
     private final PaymentChannelRegistry channelRegistry;
     private final CartService cartService;
     private final VoConverter converter;
     private final ObjectStorageService storage;
     private final AmapGeocodeService geocode;
+    /** 下单主流程的事务边界，显式控制以便把幂等占位放到事务之外 */
+    private final TransactionTemplate txTemplate;
 
     public OrderService(OrdersMapper ordersMapper, OrderItemMapper orderItemMapper,
                         OrderStatusLogMapper logMapper, ShopMapper shopMapper,
-                        UserAddressMapper addressMapper, IdempotencyRecordMapper idemMapper,
+                        UserAddressMapper addressMapper, IdempotencyService idemService,
                         PaymentMapper paymentMapper, PaymentChannelRegistry channelRegistry,
                         CartService cartService, VoConverter converter, ObjectStorageService storage,
-                        AmapGeocodeService geocode) {
+                        AmapGeocodeService geocode, PlatformTransactionManager txManager) {
         this.ordersMapper = ordersMapper;
         this.orderItemMapper = orderItemMapper;
         this.logMapper = logMapper;
         this.shopMapper = shopMapper;
         this.addressMapper = addressMapper;
-        this.idemMapper = idemMapper;
+        this.idemService = idemService;
         this.paymentMapper = paymentMapper;
         this.channelRegistry = channelRegistry;
         this.cartService = cartService;
         this.converter = converter;
         this.storage = storage;
         this.geocode = geocode;
+        this.txTemplate = new TransactionTemplate(txManager);
     }
 
     /** 同 VoConverter.resolveMedia：真实 objectKey 解析为 MinIO 直链，渐变占位/空值原样返回。 */
@@ -167,19 +178,71 @@ public class OrderService {
     // 下单
     // ==================================================================
 
-    @Transactional(rollbackFor = Exception.class)
+    /**
+     * 下单入口。
+     *
+     * <p>幂等占位在业务事务<b>之外</b>用独立事务完成（见 {@link IdempotencyService}），
+     * 顺序是「占位 → 建单 → 回填订单号」：
+     * <ul>
+     *   <li>同 key 并发提交时，只有第一个请求拿到占位，其余等待其回填后返回同一单号；</li>
+     *   <li>业务失败会释放占位，用户可以直接重试，不会被自己的失败请求锁住 60 秒；</li>
+     *   <li>不占位的请求（未带 Idempotency-Key）行为不变。</li>
+     * </ul>
+     */
     public OrderVO submit(long userId, OrderSubmitRequest req, String idempotencyKey) {
-        // 1) 幂等：同一 key 重复提交返回同一订单（SRS 9.6）
-        if (idempotencyKey != null && !idempotencyKey.isBlank()) {
-            IdempotencyRecord exist = idemMapper.selectOne(Wrappers.<IdempotencyRecord>lambdaQuery()
-                    .eq(IdempotencyRecord::getIdemKey, idempotencyKey)
-                    .eq(IdempotencyRecord::getScene, "ORDER_CREATE"));
-            if (exist != null) {
-                log.info("[幂等命中] 重复下单 key={} orderNo={}", idempotencyKey, exist.getResultRef());
-                return detail(userId, exist.getResultRef());
+        boolean keyed = idempotencyKey != null && !idempotencyKey.isBlank();
+        if (keyed) {
+            IdempotencyService.Outcome outcome = acquire(idempotencyKey);
+            if (outcome.getState() == IdempotencyService.State.HIT) {
+                log.info("[幂等命中] 重复下单 key={} orderNo={}", idempotencyKey, outcome.getResultRef());
+                return detail(userId, outcome.getResultRef());
             }
         }
 
+        OrderVO vo;
+        try {
+            vo = txTemplate.execute(status -> doSubmit(userId, req));
+        } catch (RuntimeException e) {
+            // 业务没成，把占位还回去，避免用户重试时被自己的失败记录挡住
+            if (keyed) {
+                idemService.release(idempotencyKey, SCENE_ORDER_CREATE);
+            }
+            throw e;
+        }
+        if (keyed && vo != null) {
+            idemService.complete(idempotencyKey, SCENE_ORDER_CREATE, vo.getOrderNo());
+        }
+        return vo;
+    }
+
+    /**
+     * 抢幂等键。被并发方占着时短暂退避重试——对方几十毫秒内就会回填单号，
+     * 重试到即可按原单号返回，避免把正常的重复提交打成「系统繁忙」。
+     */
+    private IdempotencyService.Outcome acquire(String idempotencyKey) {
+        for (int i = 0; i < IDEM_WAIT_ROUNDS; i++) {
+            IdempotencyService.Outcome outcome = idemService.reserve(idempotencyKey, SCENE_ORDER_CREATE);
+            if (outcome.getState() != IdempotencyService.State.BUSY) {
+                return outcome;
+            }
+            try {
+                Thread.sleep(100L);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+        // 对方超过 1.5 秒仍未回填（如被长事务卡住），此时如实告知，不再假装「系统繁忙」
+        throw new BizException(10000, "订单正在处理中，请勿重复提交");
+    }
+
+    /**
+     * 下单主流程（事务内）。
+     *
+     * <p>注意：由 {@link #submit} 通过 {@link TransactionTemplate} 调用，属自调用，
+     * 加 {@code @Transactional} 不会生效，事务边界统一由 submit 控制。
+     */
+    private OrderVO doSubmit(long userId, OrderSubmitRequest req) {
         FulfillType fulfillType = FulfillType.of(req.getFulfillType());
         Shop shop = requireShop(req.getShopId());
         checkFulfillSupported(shop, fulfillType);
@@ -261,15 +324,6 @@ public class OrderService {
         List<Long> usedIds = cartItems.stream().map(CartItem::getId).toList();
         cartService.listItems(userId, shop.getId(), usedIds)
                 .forEach(c -> cartService.remove(userId, c.getId()));
-
-        // 7) 记录幂等
-        if (idempotencyKey != null && !idempotencyKey.isBlank()) {
-            IdempotencyRecord record = new IdempotencyRecord();
-            record.setIdemKey(idempotencyKey);
-            record.setScene("ORDER_CREATE");
-            record.setResultRef(order.getOrderNo());
-            idemMapper.insert(record);
-        }
 
         log.info("[下单成功] orderNo={} 履约={} 实付={}分", order.getOrderNo(), fulfillType, order.getPayAmount());
         return detail(userId, order.getOrderNo());
