@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.xingguang.delivery.common.*;
+import com.xingguang.delivery.dto.CountRow;
 import com.xingguang.delivery.entity.*;
 import com.xingguang.delivery.mapper.*;
 import com.xingguang.delivery.support.TokenCodec;
@@ -163,7 +164,7 @@ public class RiderService {
                 .isNull(Orders::getRiderId)
                 .in(Orders::getStatus, GRABBABLE)
                 .orderByDesc(Orders::getCreatedAt));
-        return orders.stream().map(o -> toTask(o, false)).collect(Collectors.toList());
+        return toTaskList(orders, false);
     }
 
     // ==================================================================
@@ -187,9 +188,7 @@ public class RiderService {
         }
 
         IPage<Orders> page = ordersMapper.selectPage(new Page<>(pn, ps), q);
-        List<RiderTaskVO> list = page.getRecords().stream()
-                .map(o -> toTask(o, true))
-                .collect(Collectors.toList());
+        List<RiderTaskVO> list = toTaskList(page.getRecords(), true);
         return PageResult.of(page.getTotal(), pn, ps, list);
     }
 
@@ -399,7 +398,46 @@ public class RiderService {
         messageMapper.insert(m);
     }
 
+    /** 单条转换（抢单 / 取货 / 送达等单笔操作用）：按需查一次明细数与门店。 */
     private RiderTaskVO toTask(Orders o, boolean withActions) {
+        return toTask(o, withActions, itemCount(o.getId()), shopMapper.selectById(o.getShopId()));
+    }
+
+    /**
+     * 列表转换（N-08）：明细数与门店各一次批量查询，替代「每单两次查询」。
+     * 大厅 20 单原先 41 次查询，改为固定 3 次（订单 + 明细分组 + 门店批量）。
+     */
+    private List<RiderTaskVO> toTaskList(List<Orders> orders, boolean withActions) {
+        if (orders == null || orders.isEmpty()) {
+            return new ArrayList<>();
+        }
+        List<Long> orderIds = orders.stream().map(Orders::getId)
+                .filter(Objects::nonNull).collect(Collectors.toList());
+        Map<Long, Integer> itemCounts = new HashMap<>();
+        if (!orderIds.isEmpty()) {
+            for (CountRow r : ordersMapper.countItemsByOrderIds(orderIds)) {
+                itemCounts.put(r.getId(), r.getCnt() == null ? 0 : r.getCnt().intValue());
+            }
+        }
+        List<Long> shopIds = orders.stream().map(Orders::getShopId)
+                .filter(Objects::nonNull).distinct().collect(Collectors.toList());
+        Map<Long, Shop> shops = shopIds.isEmpty() ? Map.of()
+                : shopMapper.selectBatchIds(shopIds).stream()
+                .collect(Collectors.toMap(Shop::getId, s -> s, (a, b) -> a));
+
+        List<RiderTaskVO> list = new ArrayList<>(orders.size());
+        for (Orders o : orders) {
+            list.add(toTask(o, withActions, itemCounts.getOrDefault(o.getId(), 0), shops.get(o.getShopId())));
+        }
+        return list;
+    }
+
+    private int itemCount(Long orderId) {
+        return Math.toIntExact(orderItemMapper.selectCount(Wrappers.<OrderItem>lambdaQuery()
+                .eq(OrderItem::getOrderId, orderId)));
+    }
+
+    private RiderTaskVO toTask(Orders o, boolean withActions, int itemCount, Shop shop) {
         RiderTaskVO vo = new RiderTaskVO();
         vo.setOrderNo(o.getOrderNo());
         vo.setShopId(o.getShopId());
@@ -416,10 +454,8 @@ public class RiderService {
         vo.setReceiverAddress(o.getReceiverAddress());
         vo.setPayAmount(o.getPayAmount());
 
-        vo.setItemCount(Math.toIntExact(orderItemMapper.selectCount(Wrappers.<OrderItem>lambdaQuery()
-                .eq(OrderItem::getOrderId, o.getId()))));
+        vo.setItemCount(itemCount);
 
-        Shop shop = shopMapper.selectById(o.getShopId());
         if (shop != null) {
             vo.setDistanceKm(shop.getDistanceKm());
             vo.setShopLat(shop.getLat());

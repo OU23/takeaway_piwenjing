@@ -17,9 +17,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /** 购物车服务。单价在下单前为「快照」，提交订单时会以服务端最新价重新计算。 */
@@ -52,6 +57,10 @@ public class CartService {
         vo.setMinPrice(shop.getMinPrice());
 
         List<CartItem> items = listItems(userId, shopId, null);
+        // N-08：菜品与规格各一次 IN 查询，替代「每条购物车一次 selectById + 一次规格查询」
+        Map<Long, Dish> dishMap = loadDishes(items.stream().map(CartItem::getDishId).toList());
+        Map<Long, Map<Long, DishSpec>> specIndex = loadSpecIndex(dishMap.keySet());
+
         int itemAmount = 0;
         int qty = 0;
         List<CartVO.Line> lines = new ArrayList<>();
@@ -61,11 +70,11 @@ public class CartService {
             line.setDishId(c.getDishId());
             line.setSpecText(c.getSpecText());
             line.setQuantity(c.getQuantity());
-            Dish dish = dishMapper.selectById(c.getDishId());
+            Dish dish = dishMap.get(c.getDishId());
             if (dish != null) {
                 // B-26：购物车也按服务端最新价 + 规格重算，与结算页口径一致，
                 // 避免商家改价后出现「购物车 ¥20 / 结算 ¥25」的信任问题
-                List<DishSpec> specs = resolveSpecs(dish.getId(), parseSpecIds(c.getSpecIds()));
+                List<DishSpec> specs = pickSpecs(dish.getId(), parseSpecIds(c.getSpecIds()), specIndex);
                 int latestPrice = dish.getPrice() + specs.stream()
                         .mapToInt(s -> s.getPriceDelta() == null ? 0 : s.getPriceDelta()).sum();
                 line.setUnitPrice(latestPrice);
@@ -200,9 +209,13 @@ public class CartService {
 
     /** 购物车条目 → 结算行项目，并按服务端最新价重算（防前端改价） */
     public List<LineItem> toLineItems(List<CartItem> cartItems) {
+        // N-08：一次批量取菜品与规格，避免「每条一次 selectById + 一次规格查询」
+        Map<Long, Dish> dishMap = loadDishes(cartItems.stream().map(CartItem::getDishId).toList());
+        Map<Long, Map<Long, DishSpec>> specIndex = loadSpecIndex(dishMap.keySet());
+
         List<LineItem> lines = new ArrayList<>();
         for (CartItem c : cartItems) {
-            Dish dish = dishMapper.selectById(c.getDishId());
+            Dish dish = dishMap.get(c.getDishId());
             if (dish == null) {
                 throw BizException.product("购物车中存在已下架商品，请重新选择");
             }
@@ -210,13 +223,67 @@ public class CartService {
                 throw BizException.product("「" + dish.getName() + "」已估清，请先移除");
             }
             // 按最新规格加价重算单价，避免商品调价后仍按旧价下单
-            List<DishSpec> specs = resolveSpecs(dish.getId(), parseSpecIds(c.getSpecIds()));
+            List<DishSpec> specs = pickSpecs(dish.getId(), parseSpecIds(c.getSpecIds()), specIndex);
             int unitPrice = dish.getPrice() + specs.stream()
                     .mapToInt(s -> s.getPriceDelta() == null ? 0 : s.getPriceDelta()).sum();
             lines.add(new LineItem(dish.getId(), dish.getName(), dish.getImage(),
                     c.getSpecText(), unitPrice, c.getQuantity()));
         }
         return lines;
+    }
+
+    /** 批量取菜品（一次 IN），返回 id → Dish；不存在的 id 不出现在结果里。 */
+    private Map<Long, Dish> loadDishes(Collection<Long> dishIds) {
+        if (dishIds == null || dishIds.isEmpty()) {
+            return Map.of();
+        }
+        Set<Long> ids = new LinkedHashSet<>(dishIds);
+        ids.remove(null);
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, Dish> map = new HashMap<>(ids.size() * 2);
+        for (Dish d : dishMapper.selectBatchIds(ids)) {
+            map.put(d.getId(), d);
+        }
+        return map;
+    }
+
+    /** 批量取规格（按 dishId IN 一次），返回 dishId → (specId → DishSpec)。 */
+    private Map<Long, Map<Long, DishSpec>> loadSpecIndex(Collection<Long> dishIds) {
+        if (dishIds == null || dishIds.isEmpty()) {
+            return Map.of();
+        }
+        List<DishSpec> all = specMapper.selectList(Wrappers.<DishSpec>lambdaQuery()
+                .in(DishSpec::getDishId, dishIds));
+        Map<Long, Map<Long, DishSpec>> index = new HashMap<>();
+        for (DishSpec s : all) {
+            index.computeIfAbsent(s.getDishId(), k -> new HashMap<>()).put(s.getId(), s);
+        }
+        return index;
+    }
+
+    /**
+     * 从批量结果里取出本条的规格选项。
+     * 校验口径与逐条查库时一致：选中的规格必须全部属于该菜品，否则报「规格无效」。
+     */
+    private List<DishSpec> pickSpecs(Long dishId, List<Long> specIds,
+                                     Map<Long, Map<Long, DishSpec>> specIndex) {
+        if (specIds == null || specIds.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, DishSpec> own = specIndex.getOrDefault(dishId, Map.of());
+        List<DishSpec> specs = new ArrayList<>(specIds.size());
+        for (Long id : specIds) {
+            DishSpec s = own.get(id);
+            if (s == null) {
+                throw BizException.product("存在无效的规格选项，请重新选择");
+            }
+            specs.add(s);
+        }
+        // 按 id 排序得到稳定的规格文本（与商品配置顺序一致）
+        specs.sort(Comparator.comparing(DishSpec::getId));
+        return specs;
     }
 
     private List<Long> parseSpecIds(String specIds) {

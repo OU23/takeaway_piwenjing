@@ -1,9 +1,14 @@
 package com.xingguang.delivery.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.xingguang.delivery.dto.CountRow;
 import com.xingguang.delivery.entity.Orders;
 import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
+
+import java.util.Collection;
+import java.util.List;
 
 public interface OrdersMapper extends BaseMapper<Orders> {
 
@@ -26,4 +31,21 @@ public interface OrdersMapper extends BaseMapper<Orders> {
             "WHERE id = #{id} AND status = #{from} AND deleted = 0")
     int cancelIfStatus(@Param("id") Long id, @Param("from") String from,
                        @Param("to") String to, @Param("reason") String reason);
+
+    /**
+     * 按门店分组统计订单数（N-08）：把「每家门店一次 selectCount」压成一次查询。
+     * 手写 SQL 不会自动带全局逻辑删除条件，这里显式写 {@code deleted = 0}。
+     */
+    @Select("SELECT shop_id AS id, COUNT(*) AS cnt FROM orders WHERE deleted = 0 GROUP BY shop_id")
+    List<CountRow> countGroupByShop();
+
+    /**
+     * 按订单 id 批量统计明细条数（N-08）：骑手任务列表要展示「几件商品」，
+     * 原先每单一次 selectCount，改为一次 GROUP BY 后内存匹配。
+     */
+    @Select("<script>SELECT order_id AS id, COUNT(*) AS cnt FROM order_item " +
+            "WHERE deleted = 0 AND order_id IN " +
+            "<foreach collection='orderIds' item='oid' open='(' separator=',' close=')'>#{oid}</foreach> " +
+            "GROUP BY order_id</script>")
+    List<CountRow> countItemsByOrderIds(@Param("orderIds") Collection<Long> orderIds);
 }

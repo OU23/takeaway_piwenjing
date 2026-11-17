@@ -349,10 +349,7 @@ public class OrderService {
         }
 
         IPage<Orders> page = ordersMapper.selectPage(new Page<>(pn, ps), q);
-        List<OrderVO> list = page.getRecords().stream()
-                .map(o -> toVO(o, false))
-                .collect(Collectors.toList());
-        return PageResult.of(page.getTotal(), pn, ps, list);
+        return PageResult.of(page.getTotal(), pn, ps, toVOList(page.getRecords()));
     }
 
     public OrderVO detail(long userId, String orderNo) {
@@ -669,7 +666,38 @@ public class OrderService {
     }
 
     /** 订单 → 订单视图 */
+    /** 单条转换（详情 / 单笔操作用）：内部按需查一次明细。 */
     public OrderVO toVO(Orders order, boolean withDetail) {
+        return toVO(order, orderItemMapper.selectList(Wrappers.<OrderItem>lambdaQuery()
+                .eq(OrderItem::getOrderId, order.getId())), withDetail);
+    }
+
+    /**
+     * 列表转换：一次 {@code IN (orderIds)} 取回本页所有明细，再按订单分组。
+     *
+     * <p>N-08：原先列表走 {@link #toVO(Orders, boolean)}，每单查一次明细，
+     * 20 条订单 = 1 次列表 + 20 次明细。改为批量后固定 2 次查询，与页大小无关。
+     */
+    public List<OrderVO> toVOList(List<Orders> orders) {
+        if (orders == null || orders.isEmpty()) {
+            return new ArrayList<>();
+        }
+        List<Long> orderIds = orders.stream().map(Orders::getId)
+                .filter(Objects::nonNull).collect(Collectors.toList());
+        Map<Long, List<OrderItem>> itemsByOrder = orderIds.isEmpty() ? Map.of()
+                : orderItemMapper.selectList(Wrappers.<OrderItem>lambdaQuery()
+                        .in(OrderItem::getOrderId, orderIds))
+                .stream().collect(Collectors.groupingBy(OrderItem::getOrderId));
+
+        List<OrderVO> vos = new ArrayList<>(orders.size());
+        for (Orders o : orders) {
+            vos.add(toVO(o, itemsByOrder.getOrDefault(o.getId(), List.of()), false));
+        }
+        return vos;
+    }
+
+    /** 转换主逻辑：明细由调用方传入，避免在 VO 组装里隐式查库。 */
+    public OrderVO toVO(Orders order, List<OrderItem> items, boolean withDetail) {
         OrderVO vo = new OrderVO();
         vo.setId(order.getId());
         vo.setOrderNo(order.getOrderNo());
@@ -699,8 +727,6 @@ public class OrderService {
         vo.setPaidAt(order.getPaidAt());
         vo.setFinishedAt(order.getFinishedAt());
 
-        List<OrderItem> items = orderItemMapper.selectList(Wrappers.<OrderItem>lambdaQuery()
-                .eq(OrderItem::getOrderId, order.getId()));
         vo.setItems(items.stream().map(i -> {
             OrderVO.Item item = new OrderVO.Item();
             item.setDishId(i.getDishId());

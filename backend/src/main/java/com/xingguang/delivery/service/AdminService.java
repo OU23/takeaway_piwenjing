@@ -9,6 +9,7 @@ import com.xingguang.delivery.common.PageResult;
 import com.xingguang.delivery.entity.*;
 import com.xingguang.delivery.mapper.*;
 import com.xingguang.delivery.common.Mask;
+import com.xingguang.delivery.dto.CountRow;
 import com.xingguang.delivery.support.CurrentAdmin;
 import com.xingguang.delivery.support.VoConverter;
 import com.xingguang.delivery.vo.AdminUserVO;
@@ -263,14 +264,15 @@ public class AdminService {
         List<Shop> shops = shopMapper.selectList(Wrappers.<Shop>lambdaQuery().orderByAsc(Shop::getId));
         Map<Long, Merchant> merchants = merchantMapper.selectList(Wrappers.<Merchant>lambdaQuery())
                 .stream().collect(Collectors.toMap(Merchant::getId, m -> m));
+        // N-08：菜品数与订单数各一次 GROUP BY，替代「每家门店两次 selectCount」（50 家 = 101 次）
+        Map<Long, Long> dishCounts = countToMap(dishMapper.countGroupByShop());
+        Map<Long, Long> orderCounts = countToMap(ordersMapper.countGroupByShop());
 
         List<Map<String, Object>> list = new ArrayList<>();
         for (Shop s : shops) {
             ShopVO vo = converter.toShopVO(s);
-            long dishCount = dishMapper.selectCount(Wrappers.<Dish>lambdaQuery()
-                    .eq(Dish::getShopId, s.getId()));
-            long orderCount = ordersMapper.selectCount(Wrappers.<Orders>lambdaQuery()
-                    .eq(Orders::getShopId, s.getId()));
+            long dishCount = dishCounts.getOrDefault(s.getId(), 0L);
+            long orderCount = orderCounts.getOrDefault(s.getId(), 0L);
             Merchant m = merchants.get(s.getMerchantId());
 
             Map<String, Object> row = new LinkedHashMap<>();
@@ -330,12 +332,15 @@ public class AdminService {
     /** 评分监控：门店评分 + 低分预警（只读） */
     public List<Map<String, Object>> ratingMonitor() {
         List<Shop> shops = shopMapper.selectList(Wrappers.<Shop>lambdaQuery().orderByAsc(Shop::getId));
+        // N-08：订单数一次 GROUP BY；投诉按门店名 LIKE 统计，改为一次全量取出后内存计数
+        Map<Long, Long> orderCounts = countToMap(ordersMapper.countGroupByShop());
+        List<Complaint> complaints = complaintMapper.selectList(Wrappers.<Complaint>lambdaQuery()
+                .select(Complaint::getOrderNo, Complaint::getContent));
+
         List<Map<String, Object>> list = new ArrayList<>();
         for (Shop s : shops) {
-            long orderCount = ordersMapper.selectCount(Wrappers.<Orders>lambdaQuery()
-                    .eq(Orders::getShopId, s.getId()));
-            long complaintCount = complaintMapper.selectCount(Wrappers.<Complaint>lambdaQuery()
-                    .eq(Complaint::getOrderNo, "").or().like(Complaint::getContent, s.getName()));
+            long orderCount = orderCounts.getOrDefault(s.getId(), 0L);
+            long complaintCount = countComplaints(complaints, s.getName());
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("shopId", s.getId());
             row.put("shopName", s.getName());
@@ -349,8 +354,40 @@ public class AdminService {
         return list;
     }
 
-    /** 商家入驻申请列表（只读） */
-    public List<MerchantApplication> applications(String status) {
+    /** 分组计数结果 → id → count，便于按门店取值；缺失的门店按 0 处理。 */
+    private Map<Long, Long> countToMap(List<CountRow> rows) {
+        Map<Long, Long> map = new HashMap<>();
+        if (rows == null) {
+            return map;
+        }
+        for (CountRow r : rows) {
+            if (r.getId() != null) {
+                map.put(r.getId(), r.getCnt() == null ? 0L : r.getCnt());
+            }
+        }
+        return map;
+    }
+
+    /**
+     * 投诉数：沿用原 selectCount 的口径（订单号为空 或 内容包含门店名），
+     * 只是把「每店一次查询」改成「一次取出后在内存里数」。
+     */
+    private long countComplaints(List<Complaint> complaints, String shopName) {
+        if (complaints == null || complaints.isEmpty()) {
+            return 0L;
+        }
+        long n = 0;
+        for (Complaint c : complaints) {
+            boolean noOrder = c.getOrderNo() != null && c.getOrderNo().isEmpty();
+            boolean nameHit = shopName != null && c.getContent() != null && c.getContent().contains(shopName);
+            if (noOrder || nameHit) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    /** 商家入驻申请列表（只读） */    public List<MerchantApplication> applications(String status) {
         LambdaQueryWrapper<MerchantApplication> q = Wrappers.<MerchantApplication>lambdaQuery()
                 .orderByDesc(MerchantApplication::getCreatedAt);
         if (status != null && !status.isBlank() && !"ALL".equals(status)) {

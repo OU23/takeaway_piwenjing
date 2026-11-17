@@ -307,8 +307,8 @@ public class MerchantService {
         map.put("todayGmv", todayGmv);
         map.put("processingOrderCount", processing);
         map.put("totalOrderCount", all.size());
-        map.put("shopName", shopMapper.selectById(shopId) == null ? null
-                : shopMapper.selectById(shopId).getName());
+        Shop shop = shopMapper.selectById(shopId);
+        map.put("shopName", shop == null ? null : shop.getName());
         map.put("statusDistribution", statusDist);
         return map;
     }
