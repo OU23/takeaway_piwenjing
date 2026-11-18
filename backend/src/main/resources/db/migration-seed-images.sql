@@ -85,3 +85,6 @@ UPDATE shop SET header_img='header/202611/8d60e7a5bd94420ab1932fbc248ec176.jpg' 
 
 -- 门店 109 江南面馆·手工面：头图与 Logo
 UPDATE shop SET header_img='header/202611/e530c719a202469d909d5bd8d47e67cf.jpg', logo='shop/202611/f9cb922d0f72400a934ffddccad0600c.jpg' WHERE id=109;
+
+-- 门店 110 轻食研究所·低卡：头图与 Logo
+UPDATE shop SET header_img='header/202611/09748f260385463189e596f35abbca21.jpg', logo='shop/202611/e23dee440e12468c85b64e77990164e2.jpg' WHERE id=110;
