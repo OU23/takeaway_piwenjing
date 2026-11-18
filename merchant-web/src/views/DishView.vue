@@ -15,6 +15,7 @@
           <van-button size="mini" @click="toggle(d)">{{ d.status === 'ON_SALE' ? '下架' : '上架' }}</van-button>
           <van-button size="mini" plain type="primary" @click="openPrice(d)">改价</van-button>
           <van-uploader :after-read="(f) => onDishImage(d, f)" :max-count="1" accept="image/*" />
+          <van-button size="mini" plain @click="takeDishPhoto(d)">拍照</van-button>
         </template>
       </van-card>
     </div>
@@ -25,6 +26,7 @@
         <van-field v-model="priceInput" type="number" label="单价(元)" placeholder="如 16" />
       </div>
     </van-dialog>
+    <input ref="cameraInput" type="file" accept="image/*" capture="environment" class="hidden-file" @change="onDishCamera" />
   </div>
 </template>
 
@@ -37,6 +39,21 @@ const dishes = ref([])
 const priceShow = ref(false)
 const priceInput = ref('')
 const current = ref(null)
+const cameraInput = ref(null)
+let cameraTarget = null
+
+/** capture=environment：手机直接调后置摄像头拍照；桌面端退化为文件选择 */
+function takeDishPhoto(d) {
+  cameraTarget = d
+  cameraInput.value?.click()
+}
+
+async function onDishCamera(e) {
+  const file = e.target.files && e.target.files[0]
+  e.target.value = ''
+  if (!file || !cameraTarget) return
+  await onDishImage(cameraTarget, { file })
+}
 
 async function load() {
   const list = await merchantApi.myDishes()
@@ -99,3 +116,7 @@ async function confirmPrice() {
 
 onMounted(load)
 </script>
+
+<style scoped>
+.hidden-file { display: none; }
+</style>

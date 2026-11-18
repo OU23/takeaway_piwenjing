@@ -475,3 +475,12 @@ CREATE TABLE user_setting (
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     PRIMARY KEY (user_id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT ='用户偏好设置';
+-- 骑手送达拍照凭证（SRS 4.5 / 送达留痕）
+CREATE TABLE IF NOT EXISTS order_delivery_proof (
+    id          BIGINT       NOT NULL,
+    order_id    BIGINT       NOT NULL,
+    object_key  VARCHAR(255) NOT NULL COMMENT 'MinIO 对象键（proof/YYYYMM/UUID.jpg）',
+    created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    KEY idx_order (order_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT ='骑手送达拍照凭证';

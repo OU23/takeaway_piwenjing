@@ -11,7 +11,9 @@
           </span>
           <span v-else class="mine-head__avatar-cam">换</span>
         </button>
+        <button type="button" class="mine-head__take" :disabled="uploadingAvatar" @click="takeAvatarPhoto">拍照</button>
         <input ref="fileInput" type="file" accept="image/*" class="hidden-file" @change="onPickAvatar" />
+        <input ref="cameraInput" type="file" accept="image/*" capture="environment" class="hidden-file" @change="onPickAvatar" />
         <div class="flex-1" style="min-width: 0">
           <div class="row" style="gap: 6px">
             <span class="mine-head__name">{{ user?.nickname || '星光用户' }}</span>
@@ -307,6 +309,7 @@ const user = computed(() => app.user)
 
 /* ---------------- 头像上传 ---------------- */
 const fileInput = ref(null)
+const cameraInput = ref(null)
 const uploadingAvatar = ref(false)
 const avatarUrl = computed(() => {
   const a = user.value?.avatar
@@ -316,6 +319,12 @@ const avatarUrl = computed(() => {
 function pickAvatar() {
   if (uploadingAvatar.value) return
   fileInput.value?.click()
+}
+
+/** 直接调后置摄像头拍照换头像；桌面端退化为普通文件选择 */
+function takeAvatarPhoto() {
+  if (uploadingAvatar.value) return
+  cameraInput.value?.click()
 }
 
 async function onPickAvatar(e) {
@@ -410,6 +419,17 @@ function onMenu(m) {
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+.mine-head__take {
+  flex: none;
+  padding: 4px 8px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, .55);
+  background: rgba(255, 255, 255, .18);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
 }
 
 .mine-head__avatar-cam {

@@ -11,7 +11,14 @@ export const getRiderTasks = (params) => http.get('/rider/tasks', { params })
 export const getRiderTask = (orderNo) => http.get(`/rider/tasks/${orderNo}`)
 export const grabOrder = (orderNo) => http.post(`/rider/tasks/${orderNo}/grab`)
 export const pickupOrder = (orderNo) => http.post(`/rider/tasks/${orderNo}/pickup`)
-export const deliverOrder = (orderNo) => http.post(`/rider/tasks/${orderNo}/deliver`)
+export const uploadProof = (file) => {
+  const fd = new FormData()
+  fd.append('file', file)
+  return http.post('/rider/upload', fd)
+}
+export const deliverOrder = (orderNo, proofKeys) => http.post(
+  `/rider/tasks/${orderNo}/deliver`, null, { params: { proofKeys } }
+)
 
 export const getRiderIncome = () => http.get('/rider/income')
 export const getRiderMessages = () => http.get('/rider/messages')

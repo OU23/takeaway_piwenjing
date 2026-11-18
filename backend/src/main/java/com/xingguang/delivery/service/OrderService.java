@@ -74,6 +74,7 @@ public class OrderService {
     private final PaymentMapper paymentMapper;
     private final PaymentChannelRegistry channelRegistry;
     private final CartService cartService;
+    private final DeliveryProofMapper proofMapper;
     private final VoConverter converter;
     private final ObjectStorageService storage;
     private final AmapGeocodeService geocode;
@@ -85,7 +86,8 @@ public class OrderService {
                         UserAddressMapper addressMapper, IdempotencyService idemService,
                         PaymentMapper paymentMapper, PaymentChannelRegistry channelRegistry,
                         CartService cartService, VoConverter converter, ObjectStorageService storage,
-                        AmapGeocodeService geocode, PlatformTransactionManager txManager) {
+                        DeliveryProofMapper proofMapper, AmapGeocodeService geocode,
+                        PlatformTransactionManager txManager) {
         this.ordersMapper = ordersMapper;
         this.orderItemMapper = orderItemMapper;
         this.logMapper = logMapper;
@@ -97,6 +99,7 @@ public class OrderService {
         this.cartService = cartService;
         this.converter = converter;
         this.storage = storage;
+        this.proofMapper = proofMapper;
         this.geocode = geocode;
         this.txTemplate = new TransactionTemplate(txManager);
     }
@@ -819,6 +822,13 @@ public class OrderService {
                 item.setCreatedAt(l.getCreatedAt());
                 return item;
             }).collect(Collectors.toList()));
+            // 骑手送达拍照凭证：只在详情页查，列表接口不受影响（N-08 约定）
+            List<DeliveryProof> proofs = proofMapper.selectList(Wrappers.<DeliveryProof>lambdaQuery()
+                    .eq(DeliveryProof::getOrderId, order.getId())
+                    .orderByAsc(DeliveryProof::getCreatedAt));
+            vo.setDeliveryProofUrls(proofs.stream()
+                    .map(p -> resolveMedia(p.getObjectKey()))
+                    .collect(Collectors.toList()));
         }
         return vo;
     }

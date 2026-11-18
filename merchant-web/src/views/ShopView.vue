@@ -19,6 +19,7 @@
           :after-read="onLogoRead"
           accept="image/*"
         />
+        <van-button size="mini" plain @click="takeShopPhoto('logo')">拍 Logo</van-button>
       </div>
       <div class="logo-tip">支持 JPG / PNG / WEBP / GIF，单张 ≤ 5MB；上传后自动绑定到本门店</div>
     </van-cell-group>
@@ -33,6 +34,7 @@
           :after-read="onHeaderRead"
           accept="image/*"
         />
+        <van-button size="mini" plain @click="takeShopPhoto('header')">拍头图</van-button>
       </div>
       <div class="logo-tip">展示在用户端门店卡片顶部；支持 JPG / PNG / WEBP / GIF，单张 ≤ 5MB</div>
     </van-cell-group>
@@ -60,6 +62,7 @@
       </van-cell>
       <van-cell label="营业开关会实时影响用户端是否可下单" />
     </van-cell-group>
+  <input ref="cameraInput" type="file" accept="image/*" capture="environment" class="hidden-file" @change="onShopCamera" />
   </div>
   <van-loading v-else style="margin-top:45%;" vertical>加载中…</van-loading>
 </template>
@@ -75,6 +78,23 @@ const openTime = ref('')
 const closeTime = ref('')
 const saving = ref(false)
 const logoUrl = ref('')
+const cameraInput = ref(null)
+let cameraTarget = ''
+
+/** 拍照入口：capture=environment 直接调后置摄像头，桌面端退化为文件选择 */
+function takeShopPhoto(target) {
+  cameraTarget = target
+  cameraInput.value?.click()
+}
+
+async function onShopCamera(e) {
+  const file = e.target.files && e.target.files[0]
+  e.target.value = ''
+  if (!file) return
+  if (cameraTarget === 'logo') await onLogoRead({ file })
+  else await onHeaderRead({ file })
+}
+
 const logoFiles = ref([])
 const headerUrl = ref('')
 const headerFiles = ref([])
@@ -207,4 +227,5 @@ onMounted(load)
   align-items: center;
   justify-content: center;
 }
+.hidden-file { display: none; }
 </style>

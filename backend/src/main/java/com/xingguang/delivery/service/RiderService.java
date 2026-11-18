@@ -50,13 +50,15 @@ public class RiderService {
     private final RiderMapper riderMapper;
     private final RiderIncomeMapper incomeMapper;
     private final RiderMessageMapper messageMapper;
+    private final DeliveryProofMapper proofMapper;
     private final OrderService orderService;
     private final com.xingguang.delivery.support.VoConverter converter;
 
     public RiderService(OrdersMapper ordersMapper, OrderItemMapper orderItemMapper,
                         OrderStatusLogMapper logMapper, ShopMapper shopMapper,
                         RiderMapper riderMapper, RiderIncomeMapper incomeMapper,
-                        RiderMessageMapper messageMapper, OrderService orderService,
+                        RiderMessageMapper messageMapper, DeliveryProofMapper proofMapper,
+                        OrderService orderService,
                         com.xingguang.delivery.support.VoConverter converter) {
         this.ordersMapper = ordersMapper;
         this.orderItemMapper = orderItemMapper;
@@ -65,6 +67,7 @@ public class RiderService {
         this.riderMapper = riderMapper;
         this.incomeMapper = incomeMapper;
         this.messageMapper = messageMapper;
+        this.proofMapper = proofMapper;
         this.orderService = orderService;
         this.converter = converter;
     }
@@ -257,7 +260,7 @@ public class RiderService {
     }
 
     @Transactional(rollbackFor = Exception.class)
-    public OrderVO deliver(long riderId, String orderNo) {
+    public OrderVO deliver(long riderId, String orderNo, List<String> proofKeys) {
         Orders order = requireRiderOrder(riderId, orderNo);
         if (!FulfillType.DELIVERY.name().equals(order.getFulfillType())) {
             throw BizException.order("到店自取订单无需骑手配送");
@@ -265,10 +268,43 @@ public class RiderService {
         if (!OrderStatus.DELIVERING.name().equals(order.getStatus())) {
             throw BizException.order("订单尚未取货，暂不可送达");
         }
+        // 凭证先校验再落库：非法对象键整单拒绝，避免凭证串到别的订单
+        List<String> validKeys = validateProofKeys(proofKeys);
         orderService.transferStatus(order, OrderStatus.DELIVERED, "RIDER", "骑手已送达");
+        saveProofs(order, validKeys);
         settleIncome(riderId, order);
         pushMessage(riderId, "ORDER", "已送达", "订单已送达顾客，辛苦了！", orderNo);
         return orderService.toVO(order, true);
+    }
+
+    /** 凭证对象键白名单：只接受本系统 proof/YYYYMM/… 形式，最多 3 张 */
+    private List<String> validateProofKeys(List<String> keys) {
+        if (keys == null || keys.isEmpty()) {
+            return List.of();
+        }
+        if (keys.size() > 3) {
+            throw BizException.order("送达凭证最多 3 张");
+        }
+        List<String> valid = new ArrayList<>();
+        for (String key : keys) {
+            if (key == null || !key.matches("proof/[0-9]{6}/[a-zA-Z0-9_-]+\\.(jpg|jpeg|png|webp|gif)")) {
+                throw BizException.order("送达凭证对象键不合法");
+            }
+            if (!valid.contains(key)) {
+                valid.add(key);
+            }
+        }
+        return valid;
+    }
+
+    private void saveProofs(Orders order, List<String> keys) {
+        for (String key : keys) {
+            DeliveryProof p = new DeliveryProof();
+            p.setOrderId(order.getId());
+            p.setObjectKey(key);
+            p.setCreatedAt(LocalDateTime.now());
+            proofMapper.insert(p);
+        }
     }
 
     /** 送达后结算骑手收入（防重复结算）。 */

@@ -88,6 +88,16 @@
             <dt>实付</dt><dd class="num text-price">¥{{ yuan(detail.payAmount) }}</dd>
           </dl>
 
+          <div v-if="detail.deliveryProofUrls?.length" class="divider" />
+          <div v-if="detail.deliveryProofUrls?.length">
+            <div class="text-strong mb-12">送达凭证（骑手拍照）</div>
+            <div class="proof-imgs">
+              <a v-for="(u, i) in detail.deliveryProofUrls" :key="i" :href="u" target="_blank" rel="noopener">
+                <img :src="u" class="proof-thumb" alt="送达凭证" />
+              </a>
+            </div>
+          </div>
+
           <div class="divider" />
           <div class="text-strong mb-12">状态时间轴</div>
           <div class="timeline">
@@ -242,3 +252,8 @@ onMounted(() => {
 })
 onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 </script>
+
+<style scoped>
+.proof-imgs { display: flex; gap: 8px; flex-wrap: wrap; }
+.proof-thumb { width: 84px; height: 84px; border-radius: 8px; object-fit: cover; border: 1px solid #e5e6eb; }
+</style>

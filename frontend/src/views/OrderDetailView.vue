@@ -135,6 +135,20 @@
           </div>
         </template>
 
+        <!-- 骑手送达拍照凭证 -->
+        <div v-if="order.deliveryProofUrls?.length" class="card mt-12">
+          <div class="card__title"><span>送达凭证</span><small>骑手拍照留痕</small></div>
+          <div class="proof-imgs">
+            <img
+              v-for="(u, i) in order.deliveryProofUrls"
+              :key="i"
+              :src="u"
+              class="proof-thumb"
+              alt="送达凭证"
+            />
+          </div>
+        </div>
+
         <!-- 状态时间轴 -->
         <div class="card mt-12">
           <div class="card__title">
@@ -658,5 +672,10 @@ async function onUrge() {
   object-fit: cover;
   border: 1px solid #ebedf0;
   background: #f7f8fa;
+}
+.proof-imgs { display: flex; gap: 8px; flex-wrap: wrap; }
+.proof-thumb {
+  width: 76px; height: 76px; border-radius: 8px;
+  object-fit: cover; border: 1px solid #ebedf0;
 }
 </style>

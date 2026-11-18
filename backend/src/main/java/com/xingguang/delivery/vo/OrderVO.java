@@ -44,6 +44,9 @@ public class OrderVO {
     private BigDecimal receiverLat;
     private BigDecimal receiverLng;
 
+    /** 骑手送达拍照凭证（仅详情页返回，列表不查） */
+    private List<String> deliveryProofUrls = new ArrayList<>();
+
     /** 取餐码（自取单） */
     private String pickupCode;
     private String remark;

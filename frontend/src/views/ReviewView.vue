@@ -73,8 +73,18 @@
               <span v-if="uploading" class="text-aux">上传中…</span>
               <Icon v-else name="plus" :size="22" color="#969799" />
             </button>
+            <button
+              v-if="images.length < 9"
+              type="button"
+              class="thumb-add thumb-add--camera"
+              :disabled="uploading"
+              @click="takePhoto"
+            >
+              <span class="camera-label">拍照</span>
+            </button>
           </div>
           <input ref="fileInput" type="file" accept="image/*" class="hidden-file" @change="onPick" />
+          <input ref="cameraInput" type="file" accept="image/*" capture="environment" class="hidden-file" @change="onPick" />
         </div>
 
         <button class="btn btn--primary btn--block mt-16" :disabled="submitting" @click="submit">
@@ -109,6 +119,7 @@ const images = ref([])
 const uploading = ref(false)
 const submitting = ref(false)
 const fileInput = ref(null)
+const cameraInput = ref(null)
 
 const RATING_TEXT = { 1: '很不满意', 2: '不太满意', 3: '一般', 4: '满意', 5: '非常满意' }
 const ratingText = computed(() => RATING_TEXT[rating.value] || '')
@@ -155,6 +166,12 @@ function restoreDraft() {
 function pick() {
   if (uploading.value) return
   fileInput.value?.click()
+}
+
+/** capture=environment 让手机直接调起后置摄像头；桌面端会退化为普通文件选择 */
+function takePhoto() {
+  if (uploading.value) return
+  cameraInput.value?.click()
 }
 
 async function onPick(e) {
@@ -263,6 +280,15 @@ async function submit() {
   align-items: center;
   justify-content: center;
   padding: 0;
+}
+.thumb-add--camera {
+  border-color: #ffb066;
+  background: #fff7ed;
+}
+.thumb-add--camera .camera-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #d26900;
 }
 .reply {
   background: #fff7ed;

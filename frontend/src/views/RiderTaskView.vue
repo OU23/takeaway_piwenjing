@@ -68,6 +68,28 @@
       </div>
     </div>
 
+    <!-- 送达拍照凭证：送达前拍照上传，送达后只读展示 -->
+    <div class="card mt-12" v-if="canDeliver || proofUrls.length">
+      <div class="card__title">
+        <span>送达凭证</span>
+        <small v-if="canDeliver">{{ proofs.length }}/3</small>
+      </div>
+      <div class="proof-imgs">
+        <div v-for="(p, i) in displayProofs" :key="p.key" class="proof-wrap">
+          <img :src="p.url" class="proof-thumb" alt="送达凭证" />
+          <button v-if="canDeliver && proofs.length" type="button" class="proof-del" @click="removeProof(i)">×</button>
+        </div>
+        <button
+          v-if="canDeliver && proofs.length < 3"
+          type="button"
+          class="proof-add"
+          @click="takeProof"
+        >拍照</button>
+      </div>
+      <div v-if="canDeliver" class="text-aux mt-8">送达前拍摄已送达位置（选填，最多 3 张）</div>
+      <input ref="cameraInput" type="file" accept="image/*" capture="environment" class="hidden-file" @change="onProofPicked" />
+    </div>
+
     <!-- 底部操作 -->
     <div class="action-bar" v-if="canPickup || canDeliver">
       <button v-if="canPickup" class="btn btn--primary btn--block" @click="doPickup">确认取货</button>
@@ -82,17 +104,24 @@ import { useRoute } from 'vue-router'
 import NavBar from '../components/NavBar.vue'
 import Icon from '../components/Icon.vue'
 import AmapView from '../components/AmapView.vue'
-import { getRiderTask, pickupOrder, deliverOrder } from '../api/rider'
+import { getRiderTask, pickupOrder, deliverOrder, uploadProof } from '../api/rider'
 import { toast } from '../api/http'
 import { yuan, fmtTime } from '../utils/format'
 
 const route = useRoute()
 const task = ref(null)
+const proofs = ref([])
+const cameraInput = ref(null)
 
 const amount = computed(() => task.value?.amount || {})
 const timeline = computed(() => task.value?.timeline || [])
 const canPickup = computed(() => task.value?.status === 'WAIT_PICKUP')
 const canDeliver = computed(() => task.value?.status === 'DELIVERING')
+const proofUrls = computed(() => task.value?.deliveryProofUrls || [])
+/** 送达前显示本地待提交图，送达后显示服务端返回的凭证 */
+const displayProofs = computed(() => proofs.value.length
+  ? proofs.value
+  : proofUrls.value.map(url => ({ key: url, url })))
 
 /* 配送地图打点：门店 + 顾客地址；骑手当前位置由 AmapView 用浏览器定位 */
 const mapMarkers = computed(() => {
@@ -132,9 +161,31 @@ async function doPickup() {
   toast('已取货，开始配送', 'success')
 }
 
+function takeProof() {
+  cameraInput.value?.click()
+}
+
+async function onProofPicked(e) {
+  const file = e.target.files && e.target.files[0]
+  e.target.value = ''
+  if (!file) return
+  try {
+    const r = await uploadProof(file)
+    proofs.value.push({ key: r.data.objectKey, url: r.data.url })
+  } catch (err) {
+    toast(err?.message || '凭证上传失败', 'error')
+  }
+}
+
+function removeProof(i) {
+  proofs.value.splice(i, 1)
+}
+
 async function doDeliver() {
-  const r = await deliverOrder(route.params.orderNo)
+  const keys = proofs.value.map(p => p.key)
+  const r = await deliverOrder(route.params.orderNo, keys)
   task.value = r.data
+  proofs.value = []
   toast('已送达，收入已结算', 'success')
 }
 </script>
@@ -175,4 +226,22 @@ async function doDeliver() {
   display: flex; align-items: center; gap: 8px;
   padding: 6px 0; font-size: var(--fs-body);
 }
+.proof-imgs { display: flex; gap: 8px; flex-wrap: wrap; }
+.proof-wrap { position: relative; }
+.proof-thumb {
+  width: 72px; height: 72px; border-radius: 8px;
+  object-fit: cover; display: block;
+}
+.proof-del {
+  position: absolute; top: -6px; right: -6px;
+  width: 20px; height: 20px; border-radius: 50%;
+  border: none; background: rgba(0, 0, 0, .65); color: #fff;
+  font-size: 14px; line-height: 20px; padding: 0;
+}
+.proof-add {
+  width: 72px; height: 72px; border-radius: 8px;
+  border: 1px dashed #dcdee0; background: #f7f8fa;
+  color: #d26900; font-size: 13px; font-weight: 600;
+}
+.hidden-file { display: none; }
 </style>
