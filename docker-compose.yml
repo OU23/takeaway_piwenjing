@@ -18,6 +18,8 @@ services:
       - ./backend/src/main/resources/db/data.sql:/docker-entrypoint-initdb.d/02-data.sql:ro
       - ./backend/src/main/resources/db/migration-quality.sql:/docker-entrypoint-initdb.d/03-migration-quality.sql:ro
       - ./backend/src/main/resources/db/migration-extra-shops.sql:/docker-entrypoint-initdb.d/04-migration-extra-shops.sql:ro
+      # 演示图片对象键：把已上传的真实图片写回 shop/dish，配合后端启动时自动补传 MinIO 对象
+      - ./backend/src/main/resources/db/migration-seed-images.sql:/docker-entrypoint-initdb.d/05-migration-seed-images.sql:ro
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p$$MYSQL_ROOT_PASSWORD"]
       interval: 5s

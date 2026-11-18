@@ -8,6 +8,8 @@ import io.minio.ListObjectsArgs;
 import io.minio.MinioClient;
 import io.minio.PutObjectArgs;
 import io.minio.RemoveObjectArgs;
+import io.minio.StatObjectArgs;
+import io.minio.errors.ErrorResponseException;
 import io.minio.Result;
 import io.minio.http.Method;
 import io.minio.messages.Item;
@@ -124,6 +126,48 @@ public class ObjectStorageService {
         vo.setContentType(contentType);
         applyUrl(vo);
         return vo;
+    }
+
+    /**
+     * 对象是否存在（演示图片 seed 用）。对象不存在返回 false；
+     * 网络 / 凭证异常向上抛，调用方据此判断 MinIO 是否就绪。
+     */
+    public boolean exists(String objectKey) {
+        try {
+            client().statObject(StatObjectArgs.builder()
+                    .bucket(oss().getBucket()).object(objectKey).build());
+            return true;
+        } catch (ErrorResponseException e) {
+            if ("NoSuchKey".equals(e.errorResponse().code())) {
+                return false;
+            }
+            throw new BizException(20005, "检查对象失败：" + e.getMessage());
+        } catch (BizException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new BizException(20005, "检查对象失败：" + e.getMessage());
+        }
+    }
+
+    /**
+     * 把仓库内的演示图片写入对象存储（seed 专用）。
+     *
+     * <p>与面向用户的 {@link #upload} 不同：对象键由 manifest 固定，不生成 UUID、不校验文件类型与大小，
+     * 因为这是随代码发布的受控素材。生产环境不应开放此入口给外部调用。
+     */
+    public void putSeed(String objectKey, InputStream in, long size) {
+        try {
+            client().putObject(PutObjectArgs.builder()
+                    .bucket(oss().getBucket())
+                    .object(objectKey)
+                    .stream(in, size, -1)
+                    .contentType("image/jpeg")
+                    .build());
+        } catch (BizException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new BizException(20005, "seed 图片上传失败：" + e.getMessage());
+        }
     }
 
     /** 删除对象；对象不存在时 MinIO 也返回成功，幂等。 */
