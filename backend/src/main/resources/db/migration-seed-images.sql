@@ -79,3 +79,6 @@ UPDATE dish SET image='dish/202611/c84da8c4337147c38689e8d05f4a57d4.jpg' WHERE i
 
 -- 门店 108 老街砂锅居·炖菜：Logo（头图仍为 grad-6 占位）
 UPDATE shop SET logo='shop/202611/275e9348f8e84a50846fb050e69c0ca7.jpg' WHERE id=108;
+
+-- 门店 108 老街砂锅居·炖菜：头图
+UPDATE shop SET header_img='header/202611/8d60e7a5bd94420ab1932fbc248ec176.jpg' WHERE id=108;
