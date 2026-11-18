@@ -32,6 +32,28 @@ public class DeliveryProperties {
         private boolean enabled = false;
         private String appId = "";
         private String gateway = "https://openapi-sandbox.dl.alipaydev.com/gateway.do";
+        /**
+         * 应用私钥（PKCS8、Base64 单行，密钥工具生成）。
+         * 凭据治理与 MinIO 一致：走环境变量 XG_ALIPAY_APP_PRIVATE_KEY 注入，不入库不进仓库。
+         */
+        private String appPrivateKey = "";
+        /** 支付宝公钥（开放平台沙箱页查看，用于异步回调 / 查询响应验签），XG_ALIPAY_PUBLIC_KEY */
+        private String alipayPublicKey = "";
+        /**
+         * 异步通知地址：必须公网可访问（内网穿透），如 https://xxx.natapp.cc/api/v1/pay/notify/alipay。
+         * 留空则不随支付请求下发 notify_url，改由收银台轮询 alipay.trade.query 兜底确认。
+         */
+        private String notifyUrl = "";
+        /** 支付完成后浏览器回跳地址（前端收银台 /pay/:orderNo），留空则停在收银台 */
+        private String returnUrl = "";
+
+        /** 四项必填齐全才认为「已配置」，缺任一项自动回落占位模式。 */
+        public boolean ready() {
+            return enabled
+                    && appId != null && !appId.isBlank()
+                    && appPrivateKey != null && !appPrivateKey.isBlank()
+                    && alipayPublicKey != null && !alipayPublicKey.isBlank();
+        }
     }
 
     /** MinIO 对象存储配置；AK/SK 建议通过环境变量 XG_OSS_ACCESS_KEY / XG_OSS_SECRET_KEY 注入。 */

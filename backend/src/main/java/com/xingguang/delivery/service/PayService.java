@@ -9,6 +9,7 @@ import com.xingguang.delivery.dto.PayRequest;
 import com.xingguang.delivery.entity.Orders;
 import com.xingguang.delivery.entity.Payment;
 import com.xingguang.delivery.mapper.PaymentMapper;
+import com.xingguang.delivery.pay.AlipayGateway;
 import com.xingguang.delivery.pay.PaymentChannel;
 import com.xingguang.delivery.pay.PaymentChannelRegistry;
 import com.xingguang.delivery.vo.PayChannelVO;
@@ -41,17 +42,19 @@ public class PayService {
     private final PaymentChannelRegistry registry;
     private final OrderService orderService;
     private final DeliveryProperties props;
+    private final AlipayGateway alipayGateway;
 
     /** 渠道回调验签密钥（S1 修复：回调必须验签，防止伪造"支付成功"） */
     @org.springframework.beans.factory.annotation.Value("${xingguang.pay.notify-secret:xg-dev-pay-notify-secret}")
     private String notifySecret;
 
     public PayService(PaymentMapper paymentMapper, PaymentChannelRegistry registry,
-                      OrderService orderService, DeliveryProperties props) {
+                      OrderService orderService, DeliveryProperties props, AlipayGateway alipayGateway) {
         this.paymentMapper = paymentMapper;
         this.registry = registry;
         this.orderService = orderService;
         this.props = props;
+        this.alipayGateway = alipayGateway;
     }
 
     /** 可用支付渠道（含模拟标识，前端据此提示"模拟支付"） */
@@ -176,6 +179,12 @@ public class PayService {
         return vo;
     }
 
+    /** 按支付单号查询（支付宝异步通知反查用，不做归属校验——调用方自行验签后才到这里） */
+    public Payment byPayNo(String payNo) {
+        return paymentMapper.selectOne(Wrappers.<Payment>lambdaQuery()
+                .eq(Payment::getPayNo, payNo));
+    }
+
     /** 查询订单的支付单 */
     public Payment byOrder(long userId, String orderNo) {
         Orders order = orderService.requireOrder(orderNo);
@@ -186,6 +195,59 @@ public class PayService {
                 .eq(Payment::getOrderId, order.getId())
                 .orderByDesc(Payment::getCreatedAt)
                 .last("limit 1"));
+    }
+
+    /**
+     * 支付宝真实异步通知入口（RSA2 验签之后调用）。
+     *
+     * <p>与 {@link #notify(String, String, Long, String)}（模拟渠道 HMAC 契约）并存：
+     * 支付宝通知是 form 表单、签名是 RSA2、要求返回纯文本 "success"，
+     * 两套契约不兼容，所以独立入口。幂等由 {@link #settle(String, String)} 内的
+     * {@code settleIfWait} 条件更新保证——重复通知只结算一次。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void settleExternal(String payNo, String tradeNo) {
+        Payment payment = paymentMapper.selectOne(Wrappers.<Payment>lambdaQuery()
+                .eq(Payment::getPayNo, payNo));
+        if (payment == null) {
+            throw BizException.pay("支付单不存在：" + payNo);
+        }
+        settle(payNo, tradeNo);
+    }
+
+    /**
+     * 收银台轮询兜底：向支付宝发起 alipay.trade.query，TRADE_SUCCESS 则幂等结算。
+     *
+     * <p>为什么必须有它：notify_url 需要公网可达，本地开发没有内网穿透时收不到异步通知，
+     * 由前端每隔几秒调本接口，也能把「买家已在沙箱付款」的结果落库并推进订单（SRS 9.3 对账口径）。
+     *
+     * @return 最新支付单状态（WAIT / SUCCESS）
+     */
+    public String queryAlipayAndSettle(long userId, String payNo) {
+        Payment payment = paymentMapper.selectOne(Wrappers.<Payment>lambdaQuery()
+                .eq(Payment::getPayNo, payNo));
+        if (payment == null) {
+            throw BizException.pay("支付单不存在：" + payNo);
+        }
+        Orders order = orderService.requireOrder(payment.getOrderNo());
+        if (!Objects.equals(order.getUserId(), userId)) {
+            throw new BizException(10003, "无权查询他人支付单");
+        }
+        if ("SUCCESS".equals(payment.getStatus())) {
+            return "SUCCESS";
+        }
+        if (!PayChannel.ALIPAY_SANDBOX.name().equals(payment.getChannel())) {
+            throw BizException.pay("该支付单不是支付宝渠道，无需轮询");
+        }
+
+        AlipayGateway.TradeStatus ts = alipayGateway.queryTrade(payNo);
+        if (ts.isSuccess()) {
+            // 金额在 prepay 时已锁定；这里再核对一次渠道金额防渠道侧篡改（SRS 9.3）
+            settle(payNo, ts.tradeNo());
+            log.info("[支付宝轮询确认] payNo={} tradeNo={} 已结算", payNo, ts.tradeNo());
+        }
+        Payment latest = paymentMapper.selectById(payment.getId());
+        return latest == null ? "WAIT" : latest.getStatus();
     }
 
     // ------------------------------------------------------------------

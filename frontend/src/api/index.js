@@ -47,6 +47,8 @@ export const pickupOrder = (orderNo) => http.post(`/orders/${orderNo}/pickup`)
 export const getPayChannels = () => http.get('/pay/channels')
 export const prepay = (data) => http.post('/pay/prepay', data)
 export const getPaymentByOrder = (orderNo) => http.get(`/pay/order/${orderNo}`)
+// 支付宝沙箱轮询兜底：后端向支付宝发起 alipay.trade.query，返回 WAIT / SUCCESS
+export const queryAlipay = (payNo) => http.get(`/pay/alipay/query/${payNo}`, { silent: true })
 
 /* -------------------------------- 用户中心 -------------------------------- */
 export const getUserProfile = () => http.get('/user/profile')

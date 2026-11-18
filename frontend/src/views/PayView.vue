@@ -124,6 +124,24 @@
           </div>
         </div>
 
+        <!-- 支付宝沙箱：已唤起收银台，等待支付结果（轮询兜底） -->
+        <div v-if="polling" class="card mt-12 alipay-wait">
+          <div class="row" style="gap: 8px">
+            <Icon name="clock" :size="16" color="#1677FF" />
+            <span class="text-strong">已唤起支付宝沙箱收银台（新标签页）</span>
+          </div>
+          <div class="text-aux mt-8" style="line-height: 1.7">
+            请在新标签页用<b>沙箱买家账号</b>完成付款。本页每 4 秒向支付宝查询一次支付结果，
+            付款成功后会自动进入支付成功页；异步通知未开通时也能通过轮询完成闭环。
+          </div>
+          <div class="row mt-12" style="gap: 10px">
+            <button class="btn btn--weak flex-1" :disabled="checking" @click="checkNow">
+              {{ checking ? '查询中…' : '我已完成支付，立即查询' }}
+            </button>
+            <button class="btn btn--ghost flex-1" @click="reopenPay">重新打开收银台</button>
+          </div>
+        </div>
+
         <div class="text-aux mt-16" style="text-align: center; line-height: 1.6">
           支付回调具备幂等性，重复通知不会重复扣款（SRS 9.2）
         </div>
@@ -150,7 +168,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import NavBar from '../components/NavBar.vue'
 import Icon from '../components/Icon.vue'
-import { getOrderDetail, getPayChannels, getUserProfile, prepay } from '../api'
+import { getOrderDetail, getPayChannels, getUserProfile, prepay, queryAlipay } from '../api'
 import { toast } from '../api/http'
 import { fmtDuration, yuan } from '../utils/format'
 import { useAppStore } from '../store/app'
@@ -175,6 +193,14 @@ const leftText = computed(() => fmtDuration(left.value))
 // B-23/F-02：已关闭（取消/退款）与已支付区分开
 const orderClosed = computed(() => ['CANCELED', 'REFUNDED', 'PART_REFUNDED', 'EXCEPTION'].includes(order.value.status))
 const paidTitle = computed(() => orderClosed.value ? '订单已关闭' : '支付成功')
+
+// 支付宝真实沙箱：跳转收银台后在本页轮询支付结果（无内网穿透时的兜底闭环）
+const polling = ref(false)
+const checking = ref(false)
+let pollTimer = null
+let lastPayUrl = ''
+let currentPayNo = ''
+let pollFailCount = 0
 
 let timer = null
 
@@ -202,6 +228,7 @@ onMounted(async () => {
 
 onUnmounted(() => {
   if (timer) clearInterval(timer)
+  stopPollTimer()
 })
 
 function selectChannel(c) {
@@ -225,16 +252,61 @@ async function doPay() {
           ? '本次走「模拟支付通道」，未产生真实资金流转（SRS 1.5【替换】）'
           : '余额支付为同步通道，已实时扣款'
       )
-    } else {
-      // 沙箱等异步通道：等待渠道服务器验签回调，前端不得也不需要自行确认
+    } else if (pv.mock || !pv.payUrl) {
+      // 占位模式等异步通道：等待渠道服务器验签回调，前端不得也不需要自行确认
       toast('已提交支付，等待渠道确认后订单自动更新', 'info')
       goOrder()
+    } else {
+      // 支付宝真实沙箱：新开收银台，本页轮询 alipay.trade.query 兜底确认
+      lastPayUrl = pv.payUrl
+      currentPayNo = pv.payNo
+      window.open(pv.payUrl, '_blank', 'noopener')
+      startPolling()
     }
   } catch (e) {
     /* 拦截器已提示 */
   } finally {
     paying.value = false
   }
+}
+
+function startPolling() {
+  polling.value = true
+  pollFailCount = 0
+  stopPollTimer()
+  pollTimer = setInterval(checkNow, 4000)
+  checkNow()
+}
+
+function stopPollTimer() {
+  if (pollTimer) { clearInterval(pollTimer); pollTimer = null }
+}
+
+async function checkNow() {
+  if (!currentPayNo || checking.value) return
+  checking.value = true
+  try {
+    const r = await queryAlipay(currentPayNo)
+    pollFailCount = 0
+    if (r.data === 'SUCCESS') {
+      stopPollTimer()
+      polling.value = false
+      await afterPaid('支付宝沙箱支付成功（异步通知/轮询确认）')
+    }
+  } catch (e) {
+    // 连续失败 5 次（约 20s）自动停轮询，避免后端不可用时无限打接口
+    pollFailCount++
+    if (pollFailCount >= 5) {
+      stopPollTimer()
+      toast('支付结果查询连续失败，请稍后手动点击「立即查询」', 'error')
+    }
+  } finally {
+    checking.value = false
+  }
+}
+
+function reopenPay() {
+  if (lastPayUrl) window.open(lastPayUrl, '_blank', 'noopener')
 }
 
 async function afterPaid(notice) {

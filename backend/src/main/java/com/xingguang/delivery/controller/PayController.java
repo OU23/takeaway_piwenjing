@@ -57,4 +57,12 @@ public class PayController {
     public Result<Payment> byOrder(@PathVariable String orderNo) {
         return Result.ok(payService.byOrder(currentUser.userId(), orderNo));
     }
+
+    @Operation(summary = "支付宝支付结果轮询（收银台兜底）",
+            description = "向支付宝发起 alipay.trade.query：TRADE_SUCCESS 则幂等结算并返回最新状态。"
+                    + "用于无内网穿透时替代异步通知；前端每 3~5 秒调用一次，返回 SUCCESS 即停止。")
+    @GetMapping("/alipay/query/{payNo}")
+    public Result<String> queryAlipay(@PathVariable String payNo) {
+        return Result.ok(payService.queryAlipayAndSettle(currentUser.userId(), payNo));
+    }
 }
