@@ -88,3 +88,6 @@ UPDATE shop SET header_img='header/202611/e530c719a202469d909d5bd8d47e67cf.jpg',
 
 -- 门店 110 轻食研究所·低卡：头图与 Logo
 UPDATE shop SET header_img='header/202611/09748f260385463189e596f35abbca21.jpg', logo='shop/202611/e23dee440e12468c85b64e77990164e2.jpg' WHERE id=110;
+
+-- 门店 111 炉端烧·日式烧肉：头图与 Logo
+UPDATE shop SET header_img='header/202611/eee76730c1af4ccdb7ec9c4ff30332d6.jpg', logo='shop/202611/c1e48f4edba44cadb5f04bcceb3fbafa.jpg' WHERE id=111;
