@@ -91,3 +91,13 @@ UPDATE shop SET header_img='header/202611/09748f260385463189e596f35abbca21.jpg',
 
 -- 门店 111 炉端烧·日式烧肉：头图与 Logo
 UPDATE shop SET header_img='header/202611/eee76730c1af4ccdb7ec9c4ff30332d6.jpg', logo='shop/202611/c1e48f4edba44cadb5f04bcceb3fbafa.jpg' WHERE id=111;
+
+-- 门店 105 玫瑰情缘·鲜花店的 8 个商品图（对象键在 seed-images 中，见 migration-flower-shop.sql）
+UPDATE dish SET image='dish/202611/flower501.jpg' WHERE id=504;
+UPDATE dish SET image='dish/202611/flower502.jpg' WHERE id=503;
+UPDATE dish SET image='dish/202611/flower503.jpg' WHERE id=507;
+UPDATE dish SET image='dish/202611/flower504.jpg' WHERE id=505;
+UPDATE dish SET image='dish/202611/flower505.jpg' WHERE id=502;
+UPDATE dish SET image='dish/202611/flower506.jpg' WHERE id=501;
+UPDATE dish SET image='dish/202611/flower507.jpg' WHERE id=506;
+UPDATE dish SET image='dish/202611/flower508.jpg' WHERE id=508;
