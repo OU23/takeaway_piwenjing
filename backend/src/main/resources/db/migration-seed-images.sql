@@ -82,3 +82,6 @@ UPDATE shop SET logo='shop/202611/275e9348f8e84a50846fb050e69c0ca7.jpg' WHERE id
 
 -- 门店 108 老街砂锅居·炖菜：头图
 UPDATE shop SET header_img='header/202611/8d60e7a5bd94420ab1932fbc248ec176.jpg' WHERE id=108;
+
+-- 门店 109 江南面馆·手工面：头图与 Logo
+UPDATE shop SET header_img='header/202611/e530c719a202469d909d5bd8d47e67cf.jpg', logo='shop/202611/f9cb922d0f72400a934ffddccad0600c.jpg' WHERE id=109;
