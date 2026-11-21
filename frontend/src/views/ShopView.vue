@@ -92,6 +92,90 @@
             </div>
           </div>
         </div>
+
+        <!-- 透明厨房·品质看得见 -->
+        <div v-if="quality && quality.certified" class="card mt-12 quality-card">
+          <div class="card__title">
+            <span>透明厨房 · 品质看得见</span>
+            <small>卫生评级 {{ quality.gradeLabel }}</small>
+          </div>
+
+          <div class="quality-grade">
+            <div class="quality-grade__badge" :class="'quality-grade__badge--' + (quality.grade || 'C')">
+              {{ quality.grade }}
+            </div>
+            <div class="flex-1" style="min-width: 0">
+              <div class="text-strong">{{ quality.inspectOrg }}</div>
+              <div class="text-aux mt-4">
+                检查 {{ quality.inspectDate }} · 卫 {{ quality.hygieneScore }} / 环 {{ quality.envScore }} / 服 {{ quality.serviceScore }}
+              </div>
+              <div class="text-aux mt-4">{{ quality.promise }}</div>
+            </div>
+          </div>
+
+          <!-- 后厨直播 -->
+          <div v-if="quality.live" class="quality-live mt-12">
+            <div class="row row--between">
+              <span class="text-strong">后厨直播</span>
+              <span class="quality-live__status" :class="{ 'quality-live__status--on': quality.live.status === 1 }">
+                {{ quality.live.statusLabel }}
+              </span>
+            </div>
+            <a v-if="quality.live.status === 1 && quality.live.streamUrl" :href="quality.live.streamUrl" target="_blank" rel="noopener" class="quality-live__link">
+              查看实时画面 ›
+            </a>
+            <div v-else class="text-aux mt-4">{{ quality.live.streamUrl ? '当前未开播，稍后再来看看' : '暂未配置直播' }}</div>
+          </div>
+
+          <!-- 溯源码查询 -->
+          <div class="quality-trace mt-12">
+            <div class="text-strong">食材溯源</div>
+            <div class="row mt-8" style="gap: 8px">
+              <input v-model="traceCode" class="quality-trace__input flex-1" placeholder="输入批次号 / 检测报告编号" />
+              <button class="btn btn--weak" :disabled="traceLoading" @click="doTraceQuery">{{ traceLoading ? '查询中…' : '查询' }}</button>
+            </div>
+            <div v-if="traceResult" class="quality-trace__result mt-8">
+              <div class="text-strong">{{ traceResult.ingredient }} · {{ traceResult.origin }}</div>
+              <div class="text-aux mt-4">{{ traceResult.supplier }} ｜ 批次 {{ traceResult.batchNo }} ｜ {{ traceResult.inspectResult }}</div>
+            </div>
+            <div v-else-if="traceQueried" class="text-aux mt-8">未查到该编码对应的食材记录</div>
+          </div>
+
+          <!-- 品质评价 -->
+          <div class="quality-reviews mt-12">
+            <div class="row row--between">
+              <span class="text-strong">品质评价</span>
+              <small class="text-aux">共 {{ quality.ratingSummary?.total || 0 }} 条 · 均分 {{ quality.ratingSummary?.avg || '-' }}</small>
+            </div>
+            <div v-for="r in quality.reviews || []" :key="r.id" class="quality-review">
+              <div class="row row--between">
+                <span>{{ '★'.repeat(r.rating || 0) }}<span class="quality-review__star-off">{{ '★'.repeat(5 - (r.rating || 0)) }}</span></span>
+                <span class="text-aux">{{ r.nickname || '顾客' }}</span>
+              </div>
+              <div class="text-aux mt-4">{{ r.content }}</div>
+            </div>
+            <div v-if="!quality.reviews?.length" class="text-aux mt-8">暂无品质评价</div>
+
+            <div class="quality-review-form mt-12">
+              <div class="row" style="gap: 6px">
+                <button
+                  v-for="n in 5"
+                  :key="n"
+                  type="button"
+                  class="quality-star"
+                  :class="{ 'quality-star--on': n <= myRating }"
+                  @click="myRating = n"
+                >★</button>
+                <span class="text-aux">{{ myRating ? myRating + ' 星' : '点击评分' }}</span>
+              </div>
+              <textarea v-model="myReview" class="quality-review-form__input mt-8" rows="2" placeholder="说说你的体验（选填）"></textarea>
+              <button class="btn btn--weak mt-8" :disabled="reviewing || !myRating" @click="doSubmitReview">
+                {{ reviewing ? '提交中…' : '提交评价' }}
+              </button>
+              <div v-if="myRating && myRating <= 3" class="text-aux mt-8">低分评价将自动生成商家改进任务单</div>
+            </div>
+          </div>
+        </div>
       </div>
     </template>
 
@@ -179,7 +263,10 @@ import PhImage from '../components/PhImage.vue'
 import DishRow from '../components/DishRow.vue'
 import Stepper from '../components/Stepper.vue'
 import SpecSheet from '../components/SpecSheet.vue'
-import { addToCart, clearCart, getCart, getDish, getShopDetail, removeCartItem, updateCartItem } from '../api'
+import {
+  addToCart, clearCart, getCart, getDish, getShopDetail, removeCartItem, updateCartItem,
+  getShopQuality, queryTraceCode, submitQualityReview
+} from '../api'
 import { toast } from '../api/http'
 import { yuan } from '../utils/format'
 import { lockScroll, rafThrottle, unlockScroll } from '../utils/ui'
@@ -199,6 +286,16 @@ const cartOpen = ref(false)
 const activeCat = ref(null)
 const specDish = ref(null)
 const specInitial = ref([])
+
+// 透明厨房专区
+const quality = ref(null)
+const traceCode = ref('')
+const traceResult = ref(null)
+const traceQueried = ref(false)
+const traceLoading = ref(false)
+const myRating = ref(0)
+const myReview = ref('')
+const reviewing = ref(false)
 
 const rightEl = ref(null)
 const cartIconEl = ref(null)
@@ -500,12 +597,15 @@ let locked = false
 
 onMounted(async () => {
   try {
-    const [d, c] = await Promise.all([getShopDetail(shopId), getCart(shopId)])
+    const [d, c, q] = await Promise.all([
+      getShopDetail(shopId), getCart(shopId), getShopQuality(shopId)
+    ])
     shop.value = d.data.shop
     categories.value = d.data.categories || []
     dishes.value = d.data.dishes || []
     cart.value = c.data || { lines: [] }
     activeCat.value = categories.value[0]?.id || null
+    quality.value = q.data || null
   } finally {
     ready.value = true
   }
@@ -513,6 +613,39 @@ onMounted(async () => {
   measureSections()
   window.addEventListener('resize', measureSections)
 })
+
+/* 透明厨房：溯源码查询 / 评分提交 */
+async function doTraceQuery() {
+  if (!traceCode.value.trim() || traceLoading.value) return
+  traceLoading.value = true
+  try {
+    const r = await queryTraceCode(shopId, traceCode.value.trim())
+    traceResult.value = r.data || null
+    traceQueried.value = !traceResult.value
+  } catch (e) {
+    traceResult.value = null
+    traceQueried.value = true
+  } finally {
+    traceLoading.value = false
+  }
+}
+
+async function doSubmitReview() {
+  if (!myRating.value || reviewing.value) return
+  reviewing.value = true
+  try {
+    await submitQualityReview(shopId, { rating: myRating.value, content: myReview.value.trim() })
+    toast(myRating.value <= 3 ? '已提交，商家将收到改进任务' : '评价已提交', 'success')
+    myRating.value = 0
+    myReview.value = ''
+    const r = await getShopQuality(shopId)
+    quality.value = r.data || quality.value
+  } catch (e) {
+    /* 拦截器已提示 */
+  } finally {
+    reviewing.value = false
+  }
+}
 
 onBeforeUnmount(() => {
   window.removeEventListener('resize', measureSections)
@@ -857,5 +990,75 @@ function goCheckout() {
 
 .cart-line + .cart-line {
   border-top: 1px solid var(--line);
+}
+
+/* 透明厨房专区 */
+.quality-grade {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+  background: linear-gradient(135deg, #f0faf6, #f7fbf5);
+  border-radius: 10px;
+}
+.quality-grade__badge {
+  flex: none;
+  width: 46px;
+  height: 46px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+  font-weight: 800;
+  color: #fff;
+  background: #12bfa0;
+}
+.quality-grade__badge--b { background: #f5a623; }
+.quality-grade__badge--c { background: #969799; }
+.quality-live, .quality-trace, .quality-reviews {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.quality-live__status {
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: #f2f3f5;
+  color: #646566;
+}
+.quality-live__status--on { background: #e8f8f2; color: #0f8a78; }
+.quality-live__link { display: block; margin-top: 6px; color: #1677ff; font-size: 13px; }
+.quality-trace__input {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 13px;
+  background: #fff;
+}
+.quality-trace__result {
+  padding: 10px;
+  border-radius: 8px;
+  background: #f7f8fa;
+}
+.quality-review { padding: 10px 0; border-bottom: 1px solid var(--line); }
+.quality-review__star-off { color: #dcdee0; }
+.quality-star {
+  border: none;
+  background: none;
+  font-size: 24px;
+  line-height: 1;
+  padding: 0 2px;
+  color: #dcdee0;
+}
+.quality-star--on { color: #ffb03a; }
+.quality-review-form__input {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 13px;
+  resize: vertical;
+  background: #fff;
 }
 </style>

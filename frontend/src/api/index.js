@@ -18,6 +18,11 @@ export const getHome = () => http.get('/home')
 export const getCategories = () => http.get('/categories')
 export const listShops = (params) => http.get('/shops', { params })
 export const getShopDetail = (shopId) => http.get(`/shops/${shopId}`)
+// 透明厨房·品质看得见（仅认证门店有数据，非认证门店返回 certified=false）
+export const getShopQuality = (shopId) => http.get(`/shops/${shopId}/quality`, { silent: true })
+export const queryTraceCode = (shopId, code) => http.get(`/shops/${shopId}/quality/trace`, { params: { code } })
+export const getQualityReviews = (shopId) => http.get(`/shops/${shopId}/quality/reviews`)
+export const submitQualityReview = (shopId, data) => http.post(`/shops/${shopId}/quality/reviews`, data)
 export const getDish = (dishId) => http.get(`/dishes/${dishId}`)
 export const getDict = () => http.get('/meta/dict')
 
