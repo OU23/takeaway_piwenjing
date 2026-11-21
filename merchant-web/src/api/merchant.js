@@ -112,7 +112,16 @@ export const merchantApi = {
   bindDishImage: (id, objectKey) => request(`/v1/merchant/dishes/${id}/image?objectKey=${encodeURIComponent(objectKey)}`, { method: 'POST' }),
   bindShopHeader: (objectKey) => request(`/v1/merchant/shop/header?objectKey=${encodeURIComponent(objectKey)}`, { method: 'POST' }),
   shopReviews: () => request('/v1/merchant/reviews'),
-  ossUrl: (key) => request(`/v1/merchant/oss/url?key=${encodeURIComponent(key)}`)
+  ossUrl: (key) => request(`/v1/merchant/oss/url?key=${encodeURIComponent(key)}`),
+  // ---- 透明厨房·品质工作台 ----
+  quality: () => request('/v1/merchant/quality'),
+  updateQuality: (patch) => request('/v1/merchant/quality', { method: 'PUT', body: patch }),
+  updateLive: (data) => request('/v1/merchant/quality/live', { method: 'PUT', body: data }),
+  saveTraces: (items) => request('/v1/merchant/quality/traces', { method: 'PUT', body: { items } }),
+  qualityTasks: () => request('/v1/merchant/quality/tasks'),
+  handleTask: (id, result, status) => request(`/v1/merchant/quality/tasks/${id}/handle`, {
+    method: 'POST', body: { result, ...(status ? { status } : {}) }
+  })
 }
 
 /**

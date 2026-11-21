@@ -8,7 +8,8 @@ const routes = [
   { path: '/dishes', name: 'dishes', component: () => import('../views/DishView.vue'), meta: { tab: 'dishes', title: '菜品管理' } },
   { path: '/orders', name: 'orders', component: () => import('../views/OrderView.vue'), meta: { tab: 'orders', title: '接单' } },
   { path: '/dashboard', name: 'dashboard', component: () => import('../views/DashboardView.vue'), meta: { tab: 'dashboard', title: '数据看板' } },
-  { path: '/reviews', name: 'reviews', component: () => import('../views/ReviewView.vue'), meta: { tab: 'reviews', title: '评价' } }
+  { path: '/reviews', name: 'reviews', component: () => import('../views/ReviewView.vue'), meta: { tab: 'reviews', title: '评价' } },
+  { path: '/quality', name: 'quality', component: () => import('../views/QualityView.vue'), meta: { tab: 'quality', title: '品质工作台' } }
 ]
 
 const router = createRouter({
