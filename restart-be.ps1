@@ -53,10 +53,12 @@ foreach ($k in @([Environment]::GetEnvironmentVariables('Process').Keys)) {
   }
 }
 
+# 图片直链前缀：本机默认 127.0.0.1；局域网/手机访问时在 .env.local 配 XG_OSS_PUBLIC_BASE_URL
+$publicBase = if ($env:XG_OSS_PUBLIC_BASE_URL) { $env:XG_OSS_PUBLIC_BASE_URL } else { 'http://127.0.0.1:9002' }
 Start-Process 'java' `
     -ArgumentList '-jar', $jar, '--server.port=8090',
                   '--xingguang.oss.endpoint=http://127.0.0.1:9002',
-                  '--xingguang.oss.public-base-url=http://127.0.0.1:9002' `
+                  "--xingguang.oss.public-base-url=$publicBase" `
     -WorkingDirectory $wd -WindowStyle Hidden `
     -RedirectStandardOutput (Join-Path $wd 'run-out.log') `
     -RedirectStandardError (Join-Path $wd 'run-err.log')

@@ -135,7 +135,8 @@ home = call("GET", "/api/v1/home", label="首页聚合")
 d = home.get("data") or {}
 check(len(d.get("categories", [])) == 10, "金刚区返回 10 个品类")
 check(len(d.get("banners", [])) >= 3, "首页轮播 >= 3")
-check(len(d.get("shops", [])) == 7, "附近好店返回 7 家门店")
+# 门店数随演示数据扩充（101~112 共 12 家）变化，只断言非空且不少于初始 7 家
+check(len(d.get("shops", [])) >= 7, f"附近好店返回 {len(d.get('shops', []))} 家门店（>=7）")
 
 shops = call("GET", "/api/v1/shops?sort=distance", label="门店列表按距离排序").get("data") or []
 dists = [float(s["distanceKm"]) for s in shops]
