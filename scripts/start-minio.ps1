@@ -58,6 +58,19 @@ if (-not $env:MINIO_ROOT_PASSWORD) {
   throw "Missing MINIO_ROOT_PASSWORD. Put 'MINIO_ROOT_PASSWORD=<your-password>' in .env.local at the repo root, or set the env var first."
 }
 
+# PowerShell 5.1 的 Start-Process 在环境变量里同时存在大小写不同的重复键
+# （如 http_proxy 与 HTTP_PROXY）时会抛「字典中已添加关键字」异常。
+# 启动前收敛：同一小写名只保留一个（标准大写形式），删除其余重复项。
+$seenEnv = @{}
+foreach ($k in @([Environment]::GetEnvironmentVariables('Process').Keys)) {
+  $lower = $k.ToLowerInvariant()
+  if ($seenEnv.ContainsKey($lower)) {
+    [Environment]::SetEnvironmentVariable($k, $null, 'Process')
+  } else {
+    $seenEnv[$lower] = $k
+  }
+}
+
 $logDir = Split-Path $Exe
 Start-Process $Exe `
   -ArgumentList 'server', $DataDir, '--address', ":$ApiPort", '--console-address', ":$ConsolePort" `
