@@ -33,7 +33,14 @@ import java.util.regex.Pattern;
 public class BingDemoSource implements DishImageSource {
 
     private static final Logger log = LoggerFactory.getLogger(BingDemoSource.class);
-    private static final String SEARCH = "https://cn.bing.com/images/search?q=";
+    /**
+     * 实测（2026-11-21，两个关键坑）：
+     * 1) cn.bing.com 会重定向且返回 JS 异步空壳（无 murl）；www 站带 setlang=en&cc=US 才返回标准结构；
+     * 2) Bing 对查询参数顺序敏感——q 必须在最前面，放最后会拿到空壳页。
+     * 正确形式：https://www.bing.com/images/search?q=xxx&setlang=en&cc=US&form=HDRSC3
+     */
+    private static final String SEARCH_HEAD = "https://www.bing.com/images/search?q=";
+    private static final String SEARCH_TAIL = "&setlang=en&cc=US&form=HDRSC3";
     private static final Pattern M_ATTR = Pattern.compile("m=\"(\\{[^\"]*?\\})\"", Pattern.DOTALL);
     private static final Pattern MURL = Pattern.compile("\"murl\"\\s*:\\s*\"([^\"]+)\"");
 
@@ -64,7 +71,7 @@ public class BingDemoSource implements DishImageSource {
             log.warn("[Bing演示图源] 未显式开启 XG_DISH_IMAGE_ALLOW_BING，拒绝搜索（版权保护）");
             return out;
         }
-        String url = SEARCH + URLEncoder.encode(keyword, StandardCharsets.UTF_8);
+        String url = SEARCH_HEAD + URLEncoder.encode(keyword, StandardCharsets.UTF_8) + SEARCH_TAIL;
         try {
             HttpRequest req = HttpRequest.newBuilder(URI.create(url))
                     .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")

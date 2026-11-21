@@ -82,7 +82,7 @@ xingguang:
     request-delay-ms: ${XG_DISH_IMAGE_DELAY:1200}
     min-width: 400
     max-bytes: 5242880
-    min-score: 0.45
+    min-score: ${XG_DISH_IMAGE_MIN_SCORE:0.45}
 
   # 支付宝沙箱（个人可注册开放平台沙箱，SRS 【保留】）
   # 凭据治理与 MinIO 一致：全部走环境变量（.env.local），不入库不进仓库。
