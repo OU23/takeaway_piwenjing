@@ -137,7 +137,13 @@ export const adminApi = {
   presign: (key, expiry) => get('/admin/files/presign', { key, expiry }),
   bindDishImage: (id, objectKey) => post(`/admin/files/bind/dish/${id}`, null, { objectKey }),
   bindShopLogo: (id, objectKey) => post(`/admin/files/bind/shop/${id}`, null, { objectKey }),
-  bindUserAvatar: (id, objectKey) => post(`/admin/files/bind/user/${id}`, null, { objectKey })
+  bindUserAvatar: (id, objectKey) => post(`/admin/files/bind/user/${id}`, null, { objectKey }),
+  // 商品图片自动补全（演示工具，默认关闭）
+  imageFillStart: (dryRun, force) => post('/admin/dish-images/fill', null, { dryRun, force }),
+  imageFillProgress: (jobId) => get(`/admin/dish-images/fill/${jobId}`),
+  imageFillLatest: () => get('/admin/dish-images/fill/latest'),
+  imageFillCancel: (jobId) => post(`/admin/dish-images/fill/${jobId}/cancel`),
+  imageSource: (dishId) => get(`/admin/dish-images/source/${dishId}`)
 }
 
 export default http

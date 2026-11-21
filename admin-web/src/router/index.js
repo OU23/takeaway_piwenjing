@@ -52,6 +52,12 @@ export const menuRoutes = [
     meta: { title: '文件管理', icon: 'folder', roles: ['SUPER_ADMIN', 'OPERATOR', 'CS'] }
   },
   {
+    path: '/dish-images',
+    name: 'dish-images',
+    component: () => import('../views/DishImageFillView.vue'),
+    meta: { title: '商品补图', icon: 'image', roles: ['SUPER_ADMIN', 'OPERATOR'] }
+  },
+  {
     path: '/settlement',
     name: 'settlement',
     component: () => import('../views/SettlementView.vue'),

@@ -71,6 +71,19 @@ xingguang:
   # 高德地理编码（REST）：key 走环境变量注入，不再入库（H4）
   amap:
     key: ${XG_AMAP_KEY:}
+  # 商品图片自动补全（演示工具，默认关闭；图源与批量参数走环境变量）
+  dish-image:
+    enabled: ${XG_DISH_IMAGE_ENABLED:false}
+    source: ${XG_DISH_IMAGE_SOURCE:LOCAL_SEED}
+    unsplash-access-key: ${XG_UNSPLASH_ACCESS_KEY:}
+    allow-bing-demo: ${XG_DISH_IMAGE_ALLOW_BING:false}
+    batch-size: ${XG_DISH_IMAGE_BATCH:10}
+    max-retry: ${XG_DISH_IMAGE_RETRY:3}
+    request-delay-ms: ${XG_DISH_IMAGE_DELAY:1200}
+    min-width: 400
+    max-bytes: 5242880
+    min-score: 0.45
+
   # 支付宝沙箱（个人可注册开放平台沙箱，SRS 【保留】）
   # 凭据治理与 MinIO 一致：全部走环境变量（.env.local），不入库不进仓库。
   # 四项（enabled/app-id/app-private-key/alipay-public-key）齐备即进入「真实沙箱模式」，

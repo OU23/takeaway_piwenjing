@@ -24,6 +24,8 @@ public class DeliveryProperties {
 
     private Alipay alipay = new Alipay();
 
+    private DishImage dishImage = new DishImage();
+
     private Oss oss = new Oss();
 
     @Data
@@ -53,6 +55,36 @@ public class DeliveryProperties {
                     && appId != null && !appId.isBlank()
                     && appPrivateKey != null && !appPrivateKey.isBlank()
                     && alipayPublicKey != null && !alipayPublicKey.isBlank();
+        }
+    }
+
+    /**
+     * 商品图片自动补全（演示工具，默认关闭）。
+     * 图源、批量任务与重试参数全部走环境变量，不入库不进仓库。
+     */
+    @Data
+    public static class DishImage {
+        private boolean enabled = false;
+        /** LOCAL_SEED / UNSPLASH / BING_DEMO */
+        private String source = "LOCAL_SEED";
+        private String unsplashAccessKey = "";
+        /** BING_DEMO 必须显式开启，防止演示抓图被误当正式素材 */
+        private boolean allowBingDemo = false;
+        private int batchSize = 10;
+        private int maxRetry = 3;
+        private long requestDelayMs = 1200;
+        private int minWidth = 400;
+        private long maxBytes = 5 * 1024 * 1024;
+        /** 匹配阈值，低于此分不塞图 */
+        private double minScore = 0.45;
+
+        public boolean available() {
+            return enabled && switch (source == null ? "" : source.toUpperCase()) {
+                case "LOCAL_SEED" -> true;
+                case "UNSPLASH" -> unsplashAccessKey != null && !unsplashAccessKey.isBlank();
+                case "BING_DEMO" -> allowBingDemo;
+                default -> false;
+            };
         }
     }
 

@@ -23,6 +23,7 @@ services:
       - ./backend/src/main/resources/db/migration-delivery-proof.sql:/docker-entrypoint-initdb.d/06-migration-delivery-proof.sql:ro
       # 门店 105 鲜花店的分类与商品（原 data.sql 漏配，只建了门店记录）
       - ./backend/src/main/resources/db/migration-flower-shop.sql:/docker-entrypoint-initdb.d/07-migration-flower-shop.sql:ro
+      - ./backend/src/main/resources/db/migration-dish-image.sql:/docker-entrypoint-initdb.d/08-migration-dish-image.sql:ro
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p$$MYSQL_ROOT_PASSWORD"]
       interval: 5s
