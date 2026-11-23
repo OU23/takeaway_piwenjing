@@ -32,6 +32,8 @@ const routes = [
   { path: '/rider', name: 'riderHome', component: () => import('../views/RiderHomeView.vue') },
   { path: '/rider/task/:orderNo', name: 'riderTask', component: () => import('../views/RiderTaskView.vue') },
   { path: '/rider/income', name: 'riderIncome', component: () => import('../views/RiderIncomeView.vue') },
+  // 技术演示：原生 WebGL 3D 参数配置器（桌面双栏 / 移动端垂直堆叠）
+  { path: '/demo/3d', name: 'demo3d', component: () => import('../views/Demo3DView.vue'), meta: { wide: true } },
   { path: '/:pathMatch(.*)*', redirect: '/' }
 ]
 
