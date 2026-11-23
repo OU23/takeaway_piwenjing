@@ -11,6 +11,10 @@
  *
  * 原理：无头 Edge 通过 CDP 打开两个门店页，读取 DOM 类名计数与计算样式，
  *   断言目标店有作用域标记、对照店没有。退出码 0=通过，1=失败。
+ *
+ * 可信度自检（2026-11-23 实测，证明脚本不是"永远通过"）：
+ *   node scripts/check-scoped-style.js 104 105  → 4 项全过，退出码 0（换参数生效）
+ *   node scripts/check-scoped-style.js 105 106  → 正确报 2 项失败，退出码 1（失败路径有效）
  */
 const { spawn } = require('child_process')
 const http = require('http')
