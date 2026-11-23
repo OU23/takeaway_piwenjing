@@ -93,8 +93,27 @@
           </div>
         </div>
 
-        <!-- 透明厨房·品质看得见 -->
-        <div v-if="quality && quality.certified" class="card mt-12 quality-card">
+        <!-- 透明厨房·品质看得见：加载中 / 失败重试 / 数据 -->
+        <div v-if="qualityState === 'loading'" class="card mt-12 quality-card">
+          <div class="card__title"><span>透明厨房 · 品质看得见</span></div>
+          <div class="quality-skeleton">
+            <div class="quality-skeleton__badge"></div>
+            <div class="flex-1">
+              <div class="quality-skeleton__line"></div>
+              <div class="quality-skeleton__line quality-skeleton__line--short"></div>
+            </div>
+          </div>
+        </div>
+
+        <div v-else-if="qualityState === 'error'" class="card mt-12 quality-card">
+          <div class="quality-empty">
+            <div class="quality-empty__icon">!</div>
+            <div class="text-aux">品质信息加载失败：{{ qualityError }}</div>
+            <button class="btn btn--weak mt-8" @click="loadQuality">重试</button>
+          </div>
+        </div>
+
+        <div v-else-if="qualityState === 'ready' && quality" class="card mt-12 quality-card">
           <div class="card__title">
             <span>透明厨房 · 品质看得见</span>
             <small>卫生评级 {{ quality.gradeLabel }}</small>
@@ -138,6 +157,9 @@
               <div class="text-strong">{{ traceResult.ingredient }} · {{ traceResult.origin }}</div>
               <div class="text-aux mt-4">{{ traceResult.supplier }} ｜ 批次 {{ traceResult.batchNo }} ｜ {{ traceResult.inspectResult }}</div>
             </div>
+            <div v-else-if="traceError" class="quality-trace__error mt-8">
+              {{ traceError }} <button class="link-btn" @click="doTraceQuery">重试</button>
+            </div>
             <div v-else-if="traceQueried" class="text-aux mt-8">未查到该编码对应的食材记录</div>
           </div>
 
@@ -172,7 +194,10 @@
               <button class="btn btn--weak mt-8" :disabled="reviewing || !myRating" @click="doSubmitReview">
                 {{ reviewing ? '提交中…' : '提交评价' }}
               </button>
-              <div v-if="myRating && myRating <= 3" class="text-aux mt-8">低分评价将自动生成商家改进任务单</div>
+              <div v-if="reviewError" class="quality-review__error mt-8">
+                {{ reviewError }} <button class="link-btn" @click="doSubmitReview">重试</button>
+              </div>
+              <div v-else-if="myRating && myRating <= 3" class="text-aux mt-8">低分评价将自动生成商家改进任务单</div>
             </div>
           </div>
         </div>
@@ -287,15 +312,36 @@ const activeCat = ref(null)
 const specDish = ref(null)
 const specInitial = ref([])
 
-// 透明厨房专区
+// 透明厨房专区：loading / ready / error / unsupported
 const quality = ref(null)
+const qualityState = ref('loading')
+const qualityError = ref('')
 const traceCode = ref('')
 const traceResult = ref(null)
 const traceQueried = ref(false)
 const traceLoading = ref(false)
+const traceError = ref('')
 const myRating = ref(0)
 const myReview = ref('')
 const reviewing = ref(false)
+const reviewError = ref('')
+
+/** 品质专区独立加载：失败不影响门店主链路，支持重试 */
+async function loadQuality() {
+  qualityState.value = 'loading'
+  qualityError.value = ''
+  try {
+    const q = await getShopQuality(shopId)
+    const data = q.data || null
+    quality.value = data && data.certified ? data : null
+    // 接口成功但非认证门店：专区不展示（保持 unsupported 语义，但无需打扰用户）
+    qualityState.value = data && data.certified ? 'ready' : 'unsupported'
+  } catch (e) {
+    quality.value = null
+    qualityError.value = e.message || '品质信息加载失败'
+    qualityState.value = 'error'
+  }
+}
 
 const rightEl = ref(null)
 const cartIconEl = ref(null)
@@ -597,15 +643,16 @@ let locked = false
 
 onMounted(async () => {
   try {
-    const [d, c, q] = await Promise.all([
-      getShopDetail(shopId), getCart(shopId), getShopQuality(shopId)
+    const [d, c] = await Promise.all([
+      getShopDetail(shopId), getCart(shopId)
     ])
     shop.value = d.data.shop
     categories.value = d.data.categories || []
     dishes.value = d.data.dishes || []
     cart.value = c.data || { lines: [] }
     activeCat.value = categories.value[0]?.id || null
-    quality.value = q.data || null
+    // 品质专区独立加载，失败不拖垮门店主链路
+    loadQuality()
   } finally {
     ready.value = true
   }
@@ -618,13 +665,16 @@ onMounted(async () => {
 async function doTraceQuery() {
   if (!traceCode.value.trim() || traceLoading.value) return
   traceLoading.value = true
+  traceError.value = ''
+  traceQueried.value = false
+  traceResult.value = null
   try {
     const r = await queryTraceCode(shopId, traceCode.value.trim())
     traceResult.value = r.data || null
-    traceQueried.value = !traceResult.value
+    traceQueried.value = !traceResult.value  // 查无结果 → 空态文案
   } catch (e) {
-    traceResult.value = null
-    traceQueried.value = true
+    traceError.value = e.message || '查询失败，请稍后重试'  // 网络/服务异常 → 错误态+重试
+    traceQueried.value = false
   } finally {
     traceLoading.value = false
   }
@@ -633,15 +683,17 @@ async function doTraceQuery() {
 async function doSubmitReview() {
   if (!myRating.value || reviewing.value) return
   reviewing.value = true
+  reviewError.value = ''
   try {
     await submitQualityReview(shopId, { rating: myRating.value, content: myReview.value.trim() })
     toast(myRating.value <= 3 ? '已提交，商家将收到改进任务' : '评价已提交', 'success')
+    // 提交成功后才清空输入；失败则保留用户填写内容
     myRating.value = 0
     myReview.value = ''
     const r = await getShopQuality(shopId)
-    quality.value = r.data || quality.value
+    if (r.data && r.data.certified) quality.value = r.data
   } catch (e) {
-    /* 拦截器已提示 */
+    reviewError.value = e.message || '提交失败，请重试'
   } finally {
     reviewing.value = false
   }
@@ -1001,6 +1053,16 @@ function goCheckout() {
   background: linear-gradient(135deg, #f0faf6, #f7fbf5);
   border-radius: 10px;
 }
+/* 加载骨架 / 空态 / 错误态 */
+.quality-skeleton { display: flex; align-items: center; gap: 12px; padding: 10px; }
+.quality-skeleton__badge { flex: none; width: 46px; height: 46px; border-radius: 10px; background: #ebedf0; }
+.quality-skeleton__line { height: 12px; border-radius: 6px; background: #ebedf0; margin-bottom: 8px; animation: q-pulse 1.4s ease-in-out infinite; }
+.quality-skeleton__line--short { width: 60%; margin-bottom: 0; }
+@keyframes q-pulse { 0%,100% { opacity: 1 } 50% { opacity: .45 } }
+.quality-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 20px; text-align: center; }
+.quality-empty__icon { width: 36px; height: 36px; border-radius: 50%; background: #fff1f0; color: #f56c6c; display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: 700; }
+.quality-trace__error, .quality-review__error { padding: 8px 10px; border-radius: 6px; background: #fff1f0; color: #c0392b; font-size: 12px; }
+.link-btn { border: none; background: none; color: #1677ff; padding: 0 2px; cursor: pointer; font-size: inherit; }
 .quality-grade__badge {
   flex: none;
   width: 46px;

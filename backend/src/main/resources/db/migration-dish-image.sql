@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS dish_image_source (
 CREATE TABLE IF NOT EXISTS dish_image_job (
     id           BIGINT       NOT NULL,
     source       VARCHAR(32)  NOT NULL,
-    status       VARCHAR(16)  NOT NULL DEFAULT 'RUNNING' COMMENT 'RUNNING / DONE / CANCELED',
+    status       VARCHAR(16)  NOT NULL DEFAULT 'RUNNING' COMMENT 'RUNNING / DONE / CANCELED / FAILED',
     total        INT          NOT NULL DEFAULT 0,
     done         INT          NOT NULL DEFAULT 0,
     success      INT          NOT NULL DEFAULT 0,

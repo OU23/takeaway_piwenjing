@@ -1,5 +1,12 @@
 <template>
-  <div v-if="ready">
+  <!-- 加载失败态：明确提示 + 重试，不显示误导性的空表单 -->
+  <div v-if="loadError" class="load-error">
+    <div class="load-error__icon">!</div>
+    <div class="muted">品质数据加载失败：{{ loadError }}</div>
+    <van-button size="small" type="primary" class="mt-12" @click="loadQuality">重新加载</van-button>
+  </div>
+
+  <div v-else-if="ready">
     <!-- 卫生评级 -->
     <van-cell-group inset title="卫生评级与承诺">
       <div class="grade-box">
@@ -84,6 +91,7 @@ import { showToast } from 'vant'
 import { merchantApi } from '../api/merchant'
 
 const ready = ref(false)
+const loadError = ref('')
 const saving = ref(false)
 const liveSaving = ref(false)
 const traceSaving = ref(false)
@@ -132,21 +140,54 @@ function addTrace() {
   traces.value.push({ ingredient: '', origin: '', supplier: '', batchNo: '', inspectResult: '', certNo: '' })
 }
 
-onMounted(async () => {
+/** 加载品质数据：失败进入错误态而非显示空表单，支持重试 */
+async function loadQuality() {
+  loadError.value = ''
+  ready.value = false
   try {
     const r = await merchantApi.quality()
     applyQuality(r.quality)
     applyLive(r.quality?.live || r.live)
     applyTraces(r.quality?.traces || r.traces)
     tasks.value = r.tasks || []
-  } catch (e) {
-    showToast(e.message || '品质数据加载失败')
-  } finally {
     ready.value = true
+  } catch (e) {
+    loadError.value = e.message || '网络异常，请检查网络后重试'
   }
-})
+}
+
+onMounted(loadQuality)
+
+/* ---------- 字段校验：前端先挡一道，避免无效请求 ---------- */
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
+const URL_RE = /^https?:\/\/\S+$/
+
+function validateQuality() {
+  if (!form.inspectOrg.trim()) { showToast('请填写检查机构'); return false }
+  if (form.inspectDate && !DATE_RE.test(form.inspectDate.trim())) { showToast('检查日期格式应为 YYYY-MM-DD'); return false }
+  if (form.promise && form.promise.length > 200) { showToast('服务承诺不能超过 200 字'); return false }
+  return true
+}
+
+function validateLive() {
+  if (live.status !== 0 && live.streamUrl.trim() && !URL_RE.test(live.streamUrl.trim())) {
+    showToast('播放地址需以 http:// 或 https:// 开头'); return false
+  }
+  if (live.status === 1 && !live.streamUrl.trim()) { showToast('开播前请填写播放地址'); return false }
+  return true
+}
+
+function validateTraces() {
+  const valid = traces.value.filter(t => t.ingredient.trim())
+  if (!valid.length) { showToast('请至少填写一条有效食材'); return false }
+  for (const t of valid) {
+    if (!t.origin.trim() || !t.supplier.trim()) { showToast('食材「' + t.ingredient.trim() + '」缺产地或供应商'); return false }
+  }
+  return true
+}
 
 async function doSaveQuality() {
+  if (!validateQuality()) return
   saving.value = true
   try {
     await merchantApi.updateQuality({ ...form })
@@ -159,6 +200,8 @@ async function doSaveQuality() {
 }
 
 async function doLive(status) {
+  // 仅开播(1)需要校验地址；暂停/关播不强制
+  if (status === 1 && !validateLive()) return
   liveSaving.value = true
   try {
     const r = await merchantApi.updateLive({ status, streamUrl: live.streamUrl })
@@ -172,6 +215,7 @@ async function doLive(status) {
 }
 
 async function doSaveTraces() {
+  if (!validateTraces()) return
   traceSaving.value = true
   try {
     await merchantApi.saveTraces(traces.value.filter(t => t.ingredient.trim()))
@@ -200,6 +244,8 @@ async function doHandle(id, status) {
 <style scoped>
 .mt-12 { margin-top: 12px; }
 .muted { color: #969799; font-size: 12px; }
+.load-error { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 60vh; gap: 12px; text-align: center; padding: 24px; }
+.load-error__icon { width: 44px; height: 44px; border-radius: 50%; background: #fff1f0; color: #f56c6c; display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: 700; }
 .grade-box { display: flex; align-items: center; gap: 12px; padding: 12px 16px; }
 .grade-box__badge { width: 42px; height: 42px; border-radius: 8px; color: #fff; font-size: 22px; font-weight: 800; display: flex; align-items: center; justify-content: center; background: #12bfa0; }
 .grade-box__badge--b { background: #f5a623; }

@@ -134,65 +134,103 @@ public class DishImageFillService {
                 .orderByDesc(DishImageSourceRecord::getCreatedAt));
     }
 
-    private void run(long jobId, boolean dryRun, boolean force, AtomicBoolean canceled) {
-        DishImageSource source = activeSource();
-        DeliveryProperties.DishImage cfg = props.getDishImage();
-        List<Dish> all = dishMapper.selectList(Wrappers.<Dish>lambdaQuery().orderByAsc(Dish::getId));
-        List<Dish> targets = new ArrayList<>();
-        for (Dish d : all) {
-            if (force || d.getImage() == null || d.getImage().isBlank() || d.getImage().startsWith("grad-")) {
-                targets.add(d);
-            }
-        }
-        DishImageJob job = jobMapper.selectById(jobId);
-        job.setTotal(targets.size());
-        jobMapper.updateById(job);
+    /**
+     * 以主键增量更新任务字段，避免「先 select 再 update」在并发查询进度时产生覆盖竞态。
+     * 只在方法内部使用，任务状态字段始终以这里写入的为准。
+     */
+    private void updateJob(long jobId, String status, Integer total, Integer done,
+                           Integer success, Integer failed, Integer skipped, String errors,
+                           LocalDateTime finishedAt) {
+        DishImageJob j = new DishImageJob();
+        j.setId(jobId);
+        if (status != null) j.setStatus(status);
+        if (total != null) j.setTotal(total);
+        if (done != null) j.setDone(done);
+        if (success != null) j.setSuccess(success);
+        if (failed != null) j.setFailed(failed);
+        if (skipped != null) j.setSkipped(skipped);
+        if (errors != null) j.setErrors(errors);
+        if (finishedAt != null) j.setFinishedAt(finishedAt);
+        jobMapper.updateById(j);
+    }
 
+    /** 包级可见：允许同包单测直接驱动异常路径 */
+    void run(long jobId, boolean dryRun, boolean force, AtomicBoolean canceled) {
         List<Map<String, Object>> errors = new ArrayList<>();
-        int done = 0, success = 0, failed = 0, skipped = 0;
-        int batchSize = Math.max(1, cfg.getBatchSize());
-
-        for (int i = 0; i < targets.size(); i++) {
-            if (canceled.get()) {
-                break;
+        int done = 0, success = 0, failed = 0, skipped = 0, total = 0;
+        try {
+            DeliveryProperties.DishImage cfg = props.getDishImage();
+            DishImageSource source = activeSource();
+            if (source == null) {
+                throw new IllegalStateException("图源在运行期不可用：" + cfg.getSource());
             }
-            Dish d = targets.get(i);
-            done++;
-            try {
-                FillResult r = fillOne(d, source, dryRun, cfg);
-                switch (r) {
-                    case OK -> success++;
-                    case SKIP -> skipped++;
+            List<Dish> all = dishMapper.selectList(Wrappers.<Dish>lambdaQuery().orderByAsc(Dish::getId));
+            List<Dish> targets = new ArrayList<>();
+            for (Dish d : all) {
+                if (force || d.getImage() == null || d.getImage().isBlank() || d.getImage().startsWith("grad-")) {
+                    targets.add(d);
                 }
-            } catch (Exception e) {
-                failed++;
-                Map<String, Object> err = new LinkedHashMap<>();
-                err.put("dishId", d.getId());
-                err.put("name", d.getName());
-                err.put("reason", e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
-                errors.add(err);
-                log.warn("[商品补图] 失败 dishId={} name={} err={}", d.getId(), d.getName(), e.getMessage());
             }
+            total = targets.size();
+            updateJob(jobId, "RUNNING", total, 0, 0, 0, 0, null, null);
 
-            job.setDone(done); job.setSuccess(success); job.setFailed(failed); job.setSkipped(skipped);
-            jobMapper.updateById(job);
+            int batchSize = Math.max(1, cfg.getBatchSize());
+            for (int i = 0; i < targets.size(); i++) {
+                if (canceled.get()) {
+                    break;
+                }
+                Dish d = targets.get(i);
+                done++;
+                try {
+                    FillResult r = fillOne(d, source, dryRun, cfg);
+                    if (r == FillResult.OK) success++; else skipped++;
+                } catch (Exception e) {
+                    failed++;
+                    Map<String, Object> err = new LinkedHashMap<>();
+                    err.put("dishId", d.getId());
+                    err.put("name", d.getName());
+                    err.put("reason", e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+                    errors.add(err);
+                    log.warn("[商品补图] 失败 dishId={} name={} err={}", d.getId(), d.getName(), e.getMessage());
+                }
+                // 每条都回写进度，前端轮询可见实时推进
+                updateJob(jobId, "RUNNING", total, done, success, failed, skipped, null, null);
 
-            // 批间礼貌延迟
-            if (i % batchSize == batchSize - 1 && cfg.getRequestDelayMs() > 0) {
-                try { Thread.sleep(cfg.getRequestDelayMs()); }
-                catch (InterruptedException ie) { Thread.currentThread().interrupt(); break; }
+                // 批间礼貌延迟
+                if (i % batchSize == batchSize - 1 && cfg.getRequestDelayMs() > 0) {
+                    try { Thread.sleep(cfg.getRequestDelayMs()); }
+                    catch (InterruptedException ie) { Thread.currentThread().interrupt(); break; }
+                }
             }
+            String finalStatus = canceled.get() ? "CANCELED" : "DONE";
+            updateJob(jobId, finalStatus, null, done, success, failed, skipped,
+                    toJson(errors), LocalDateTime.now());
+            log.info("[商品补图] 任务完成 jobId={} status={} total={} ok={} skip={} fail={}",
+                    jobId, finalStatus, total, success, skipped, failed);
+        } catch (Throwable t) {
+            // 循环外异常（DB 不可用 / 选源失效 / OOM 等）必须落 FAILED，
+            // 否则任务永久停在 RUNNING，前端轮询永远转圈。
+            failed++;
+            Map<String, Object> err = new LinkedHashMap<>();
+            err.put("phase", "TASK");
+            err.put("reason", t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage());
+            errors.add(err);
+            try {
+                updateJob(jobId, "FAILED", total, done, success, failed, skipped,
+                        toJson(errors), LocalDateTime.now());
+            } catch (Exception updateErr) {
+                log.error("[商品补图] 任务失败且状态落库失败 jobId={} err={}", jobId, updateErr.getMessage());
+            }
+            log.error("[商品补图] 任务异常终止 jobId={}", jobId, t);
+        } finally {
+            cancelFlags.remove(jobId);
         }
+    }
 
-        job = jobMapper.selectById(jobId);
-        job.setStatus(canceled.get() ? "CANCELED" : "DONE");
-        job.setFinishedAt(LocalDateTime.now());
-        try { job.setErrors(json.writeValueAsString(errors)); }
-        catch (Exception e) { job.setErrors("[]"); }
-        jobMapper.updateById(job);
-        cancelFlags.remove(jobId);
-        log.info("[商品补图] 任务完成 jobId={} total={} ok={} skip={} fail={}",
-                jobId, targets.size(), success, skipped, failed);
+    /** 失败明细序列化，任何异常都退化为合法 JSON 数组 */
+    private String toJson(List<Map<String, Object>> errors) {
+        try { return json.writeValueAsString(errors); }
+        catch (Exception e) { return "[]"; }
     }
 
     private enum FillResult { OK, SKIP }
