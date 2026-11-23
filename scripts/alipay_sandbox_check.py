@@ -147,7 +147,8 @@ def make_payment():
     if not isinstance(pr, dict) or not pr.get('data'):
         bad(f'发起支付失败：{pr}')
         return None
-    return pr['data'].get('payNo'), pr['data'].get('amountFen'), order_no
+    # prepay 返回 amount（单位：分），不是 amountFen
+    return pr['data'].get('payNo'), pr['data'].get('amount'), order_no
 
 
 def main():
@@ -177,11 +178,12 @@ def main():
     # 2. 渠道列表确认真实模式
     ch = call('GET', '/api/v1/pay/channels', label='渠道列表')
     alipay = None
-    if isinstance(ch, dict):
-        for c in (ch.get('data') or {}).get('channels', []):
-            if str(c.get('code', '')).startswith('ALIPAY') or '支付宝' in str(c.get('name', '')):
-                alipay = c
-                break
+    data = ch.get('data') if isinstance(ch, dict) else None
+    channels = data if isinstance(data, list) else (data.get('channels', []) if isinstance(data, dict) else [])
+    for c in channels:
+        if str(c.get('code', '')).startswith('ALIPAY') or '支付宝' in str(c.get('name', '')):
+            alipay = c
+            break
     if alipay and alipay.get('mock') is False:
         ok(f'渠道真实模式已生效：{alipay.get("remark", "")}')
     else:
@@ -261,11 +263,12 @@ def main():
     od = call('GET', f'/api/v1/orders/{order_no}', label='订单详情')
     state = None
     if isinstance(od, dict) and od.get('data'):
-        state = (od['data'].get('status') or {}).get('code') if isinstance(od['data'].get('status'), dict) else od['data'].get('status')
-    if state in ('WAIT_ACCEPT', 'WAIT_ACCEPTANCE', 2):
+        st = od['data'].get('status')
+        state = st.get('code') if isinstance(st, dict) else st
+    if state in ('WAIT_ACCEPT', 'WAIT_ACCEPTANCE', 'WAIT_ACCEPTING', 2):
         ok(f'订单已推进到待接单（status={state}）')
     else:
-        info(f'订单状态需人工确认：{state}（可能轮询/通知时序差异）')
+        info(f'订单当前状态：{state}（若非 WAIT_ACCEPT，检查后端日志通知是否结算成功）')
 
     print('\n' + '=' * 66)
     print(f'通过 {len(PASS)} 项 · 失败 {len(FAIL)} 项')
