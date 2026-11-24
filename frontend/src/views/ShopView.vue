@@ -966,8 +966,21 @@ function goCheckout() {
   overflow-y: auto;
   padding-left: 4px;
 }
-/* 补贴门店：滚动容器底部留白，保证滚到底时最后一道菜价格不被固定促销条遮挡 */
+/*
+ * 补贴门店遮挡修复：
+ * 常规尺寸 menu 用固定 58vh 内部滚动，padding 留白即可；
+ * 但矮屏(<720px高)下 menu 顶部已约 401px，58vh 会让它延伸到视口外、被底部
+ * fixed 促销条+购物车压住，内部滚到底也够不着。故矮屏改为页面整体滚动、
+ * menu 自适应高度不内部滚动，固定栏自然贴视口底，滚页面即可看全。
+ */
 .page--subsidy .menu__right { padding-bottom: 95px; }
+@media (max-height: 720px) {
+  .page--subsidy .menu { height: auto; min-height: 0; }
+  .page--subsidy .menu__left,
+  .page--subsidy .menu__right { overflow-y: visible; }
+  .page--subsidy .menu__right { padding-bottom: 95px; }
+  .page--subsidy.page { padding-bottom: 110px; }
+}
 
 /*
  * 右侧分组标题做成「通栏色带」而不是普通文字：
