@@ -1,10 +1,25 @@
 <template>
-  <div class="page page--notab">
+  <div class="page page--notab" :class="{ 'page--subsidy': isRefinedShop }">
     <NavBar :brand="true" :title="shop.name || ''">
       <template #extra>
         <Icon name="heart" :size="18" color="#fff" />
       </template>
     </NavBar>
+
+    <!-- 补贴门店专属：配送/自取胶囊切换（仅104） -->
+    <div v-if="isRefinedShop" class="fulfill-switch">
+      <button
+        class="fulfill-switch__item"
+        :class="{ 'fulfill-switch__item--on': fulfillMode === 'delivery' }"
+        @click="fulfillMode = 'delivery'"
+      >配送</button>
+      <button
+        class="fulfill-switch__item"
+        :class="{ 'fulfill-switch__item--on': fulfillMode === 'pickup' }"
+        @click="fulfillMode = 'pickup'"
+      >自取</button>
+      <span class="fulfill-switch__badge">更省不用等</span>
+    </div>
 
     <div v-if="!ready" style="padding: 12px">
       <div class="skeleton" style="height: 120px; border-radius: 10px" />
@@ -68,7 +83,7 @@
                 :class="{ 'menu__cat--active': activeCat === c.id }"
                 @click="scrollToCat(c.id)"
               >
-                {{ c.name }}
+                <span v-if="isRefinedShop" class="menu__cat-icon">{{ catIcon(c.name) }}</span>{{ c.name }}
                 <i v-if="catCountMap[c.id]" class="menu__badge num">{{ catCountMap[c.id] }}</i>
               </li>
             </ul>
@@ -204,6 +219,9 @@
       </div>
     </template>
 
+    <!-- 补贴门店专属：底部促销条（仅104） -->
+    <div v-if="isRefinedShop" class="promo-strip">满8减7、满10减9、满15减12…加购越多，优惠越大！</div>
+
     <!-- 底部悬浮购物车栏 -->
     <div class="cart-bar">
       <div class="cart-bar__icon" :class="{ 'cart-bar__icon--empty': !totalQty }" ref="cartIconEl" @click="toggleCart">
@@ -302,6 +320,23 @@ const router = useRouter()
 const app = useAppStore()
 
 const shopId = route.params.shopId
+// 补贴价门店（104 星光牛肉面）专属 UI，其它门店保持原样
+const isRefinedShop = computed(() => String(shopId) === '104')
+const fulfillMode = ref('delivery') // delivery / pickup，仅补贴门店展示切换
+// 补贴门店分类栏图标：按名称关键词映射，无匹配用通用符号
+function catIcon(name) {
+  const n = String(name || '')
+  if (/热销|推荐/.test(n)) return '🔥'
+  if (/折扣|优惠|补贴/.test(n)) return '🏷'
+  if (/买过|已购/.test(n)) return '🕘'
+  if (/喜欢/.test(n)) return '💛'
+  if (/面|粉|汤/.test(n)) return '🍜'
+  if (/炒|锅/.test(n)) return '🍲'
+  if (/套餐/.test(n)) return '🍱'
+  if (/小菜|凉|卤/.test(n)) return '🥗'
+  if (/饮|酒|水/.test(n)) return '🥤'
+  return '·'
+}
 const shop = ref({})
 const categories = ref([])
 const dishes = ref([])
@@ -931,6 +966,8 @@ function goCheckout() {
   overflow-y: auto;
   padding-left: 4px;
 }
+/* 补贴门店：滚动容器底部留白，保证滚到底时最后一道菜价格不被固定促销条遮挡 */
+.page--subsidy .menu__right { padding-bottom: 95px; }
 
 /*
  * 右侧分组标题做成「通栏色带」而不是普通文字：
@@ -1122,5 +1159,31 @@ function goCheckout() {
   font-size: 13px;
   resize: vertical;
   background: #fff;
+}
+
+/* ---------- 补贴门店专属 UI（v-if 仅104渲染，其它门店无这些DOM） ---------- */
+.fulfill-switch {
+  display: flex; align-items: center; gap: 0; margin: 10px 12px 0;
+  background: #fff; border-radius: 20px; padding: 3px;
+  box-shadow: 0 2px 10px rgba(0,0,0,.06); position: relative;
+}
+.fulfill-switch__item {
+  flex: 0 0 84px; text-align: center; padding: 7px 0; border: none;
+  background: transparent; border-radius: 16px; font-size: 14px; font-weight: 600;
+  color: var(--t-2); cursor: pointer;
+}
+.fulfill-switch__item--on {
+  background: linear-gradient(135deg, #ffb84d, #ff8a1f); color: #fff;
+  box-shadow: 0 2px 6px rgba(255,138,31,.3);
+}
+.fulfill-switch__badge {
+  position: absolute; right: 10px; top: -8px; font-size: 9px;
+  background: #f54319; color: #fff; padding: 2px 6px; border-radius: 8px;
+}
+.menu__cat-icon { display: inline-block; margin-right: 4px; font-size: 12px; }
+.promo-strip {
+  position: fixed; left: 0; right: 0; bottom: 62px; z-index: 20;
+  background: linear-gradient(90deg, #ff5b3d, #e8380d); color: #fff;
+  font-size: 11px; text-align: center; padding: 5px 8px;
 }
 </style>
