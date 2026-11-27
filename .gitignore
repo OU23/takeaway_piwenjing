@@ -13,6 +13,8 @@ node_modules/
 *.log
 .tmp-shots/
 _cookies.txt
+# Vite 启动时生成的配置临时产物（进程退出后自动消失，无需入库）
+vite.config.js.timestamp-*.mjs
 
 # ---- IDE / 系统文件 ----
 .idea/
