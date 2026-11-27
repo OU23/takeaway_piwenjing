@@ -53,8 +53,13 @@ function Up($p) {
   finally { $c.Close() }
 }
 
+# 轮询间隔可配置：XG_POLL_MS 环境变量（默认 200ms）。
+# 用于对比不同间隔的冷启动耗时：1000 / 100 / 10ms。
+$pollMs = 200
+if ($env:XG_POLL_MS) { $pollMs = [Math]::Max(1, [int]$env:XG_POLL_MS) }
+
 # HTTP 就绪探测：端口通不等于应用就绪（如 design-preview 的 / 会 302 到 /user）。
-# 用真实 HTTP 状态码判定，0.2s 轮询，避免固定长睡眠拖慢整体启动。
+# 用真实 HTTP 状态码判定，避免固定长睡眠拖慢整体启动。
 function HttpUp($url, $accepted = @(200)) {
   try {
     $r = Invoke-WebRequest $url -UseBasicParsing -TimeoutSec 2 -MaximumRedirection 0 -ErrorAction Stop
@@ -77,7 +82,7 @@ function Wait-Http($url, $accepted, $maxMs, $label) {
       Write-Host ("  [ready] " + $label + "  " + $sw.ElapsedMilliseconds + "ms")
       return $true
     }
-    Start-Sleep -Milliseconds 200
+    Start-Sleep -Milliseconds $pollMs
   }
   $sw.Stop()
   Write-Host ("  [timeout] " + $label + "  " + $maxMs + "ms") -ForegroundColor Yellow
@@ -137,7 +142,7 @@ if (-not (Up 9000)) {
 # ---------- 等待就绪（HTTP 探测 + 0.2s 轮询，替代固定 15 秒睡眠） ----------
 # design-preview 的 / 会 302 到 /user，直接探 /user（期望 200）。
 $total = [System.Diagnostics.Stopwatch]::StartNew()
-Write-Host '等待服务就绪（HTTP 探测，间隔 200ms）：'
+Write-Host ("等待服务就绪（HTTP 探测，间隔 " + $pollMs + "ms）：")
 Wait-Http 'http://127.0.0.1:9002/minio/health/live' @(200) 30000 'MinIO 9002'      | Out-Null
 Wait-Http 'http://127.0.0.1:8090/api/v1/shops'          @(200) 30000 '后端 8090'      | Out-Null
 # 各前端都配了 base：admin→/admin、merchant→/merchant、design-preview→/user，
