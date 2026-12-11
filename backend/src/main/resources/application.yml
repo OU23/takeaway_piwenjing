@@ -72,6 +72,12 @@ xingguang:
         client-id: ${XG_OAUTH_APIBOT_CLIENT_ID:}
         client-secret: ${XG_OAUTH_APIBOT_CLIENT_SECRET:}
         scope: ${XG_OAUTH_APIBOT_SCOPE:openid profile}
+        # 不同平台 userinfo 字段命名不一致，可按需覆盖，避免改代码
+        open-id-field: ${XG_OAUTH_APIBOT_OPENID_FIELD:openid}
+        nickname-field: ${XG_OAUTH_APIBOT_NICKNAME_FIELD:nickname}
+        avatar-field: ${XG_OAUTH_APIBOT_AVATAR_FIELD:avatar}
+        # 用户信息包在 data 下时填 data，否则留空
+        userinfo-data-field: ${XG_OAUTH_APIBOT_DATA_FIELD:}
       mock:
         name: 演示授权
         enabled: true
