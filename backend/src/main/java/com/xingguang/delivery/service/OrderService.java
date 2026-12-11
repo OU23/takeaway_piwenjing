@@ -78,6 +78,8 @@ public class OrderService {
     private final VoConverter converter;
     private final ObjectStorageService storage;
     private final AmapGeocodeService geocode;
+    /** 首单奖励钩子：订单完成时触发（事务提交后执行，失败不影响订单） */
+    private final InviteService inviteService;
     /** 下单主流程的事务边界，显式控制以便把幂等占位放到事务之外 */
     private final TransactionTemplate txTemplate;
 
@@ -87,7 +89,7 @@ public class OrderService {
                         PaymentMapper paymentMapper, PaymentChannelRegistry channelRegistry,
                         CartService cartService, VoConverter converter, ObjectStorageService storage,
                         DeliveryProofMapper proofMapper, AmapGeocodeService geocode,
-                        PlatformTransactionManager txManager) {
+                        InviteService inviteService, PlatformTransactionManager txManager) {
         this.ordersMapper = ordersMapper;
         this.orderItemMapper = orderItemMapper;
         this.logMapper = logMapper;
@@ -101,6 +103,7 @@ public class OrderService {
         this.storage = storage;
         this.proofMapper = proofMapper;
         this.geocode = geocode;
+        this.inviteService = inviteService;
         this.txTemplate = new TransactionTemplate(txManager);
     }
 
@@ -479,6 +482,8 @@ public class OrderService {
         ordersMapper.updateById(order);
         addLog(order, from, to.name(), "USER",
                 type == FulfillType.DELIVERY ? "用户确认收货" : "我已取餐");
+        // 首单奖励：注册在事务提交后执行，避免新事务读不到刚更新的 COMPLETED 状态
+        inviteService.afterOrderCompleted(userId, orderNo);
         return toVO(order, true);
     }
 
@@ -552,6 +557,10 @@ public class OrderService {
         };
         transferStatus(order, to, OrderStateMachine.operatorOf(to), remark, pickupCode, finishedAt);
         log.info("[状态推进] orderNo={} -> {}", orderNo, to.name());
+        if (to == OrderStatus.COMPLETED) {
+            // 后台推进到完成也要触发首单奖励；幂等由奖励明细唯一键兜底
+            inviteService.afterOrderCompleted(order.getUserId(), orderNo);
+        }
         return toVO(order, true);
     }
 

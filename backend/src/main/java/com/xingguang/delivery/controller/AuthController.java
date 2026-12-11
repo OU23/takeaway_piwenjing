@@ -24,11 +24,12 @@ public class AuthController {
         this.currentUser = currentUser;
     }
 
-    @Operation(summary = "注册", description = "用户名 + 邮箱 + 手机号（需短信验证）+ 密码；成功后直接返回令牌，免二次登录")
+    @Operation(summary = "注册", description = "用户名 + 邮箱 + 手机号（需短信验证）+ 密码；inviteCode 可选，成功后直接返回令牌")
     @PostMapping("/register")
     public Result<AuthVO> register(@RequestBody AuthDTO.Register body) {
         return Result.ok(authService.register(
-                body.getUsername(), body.getEmail(), body.getPhone(), body.getCode(), body.getPassword()));
+                body.getUsername(), body.getEmail(), body.getPhone(), body.getCode(),
+                body.getPassword(), body.getInviteCode()));
     }
 
     @Operation(summary = "登录", description = "account 支持用户名或邮箱")

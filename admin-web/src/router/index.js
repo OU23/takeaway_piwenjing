@@ -46,6 +46,20 @@ export const menuRoutes = [
     meta: { title: '客诉管理', icon: 'alert', roles: ['SUPER_ADMIN', 'OPERATOR', 'CS'] }
   },
   {
+    // 用户端「客服与帮助」的在线咨询，客服在此回复
+    path: '/cs',
+    name: 'cs',
+    component: () => import('../views/CsView.vue'),
+    meta: { title: '客服会话', icon: 'chat', roles: ['SUPER_ADMIN', 'OPERATOR', 'CS'] }
+  },
+  {
+    // 邀请有礼：规则配置、关系风控（违规回退）、奖励明细
+    path: '/invite',
+    name: 'invite',
+    component: () => import('../views/InviteView.vue'),
+    meta: { title: '邀请有礼', icon: 'gift', roles: ['SUPER_ADMIN', 'OPERATOR', 'CS'] }
+  },
+  {
     path: '/files',
     name: 'files',
     component: () => import('../views/MediaView.vue'),

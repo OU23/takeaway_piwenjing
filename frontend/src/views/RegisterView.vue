@@ -5,6 +5,11 @@
     <p class="auth__sub">注册后自动登录，无需再次输入密码</p>
 
     <form class="auth-form" novalidate @submit.prevent="onSubmit">
+      <!-- 邀请来源提示：无效码只提示，不拦截注册 -->
+      <div v-if="inviteCode" class="reg-invite" :class="{ 'reg-invite--err': inviteInvalid }">
+        <span class="reg-invite__tag">邀请</span>
+        <span class="reg-invite__text">{{ inviteHint || `使用邀请码 ${inviteCode}` }}</span>
+      </div>
       <div class="afld" :class="{ 'afld--err': !!errors.username }">
         <label class="afld__label" for="reg-username">用户名</label>
         <input
@@ -234,11 +239,12 @@
 </template>
 
 <script setup>
-import { computed, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AuthLayout from '../components/AuthLayout.vue'
 import { useAuthStore } from '../store/auth'
 import { toast } from '../api/http'
+import { validateInviteCode } from '../api'
 import { useSmsCode } from '../composables/useSmsCode'
 import { safeRedirect } from '../utils/nav'
 import {
@@ -255,6 +261,28 @@ import '../styles/auth.css'
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
+
+/** 邀请码：来自邀请链接 ?invite=CODE；无效只提示，不阻断注册 */
+const inviteCode = computed(() => String(route.query.invite || '').trim().toUpperCase())
+const inviteHint = ref('')
+const inviteInvalid = ref(false)
+
+onMounted(async () => {
+  if (!inviteCode.value) return
+  try {
+    const r = await validateInviteCode(inviteCode.value)
+    const d = r.data || {}
+    if (d.valid) {
+      inviteHint.value = `已识别好友 ${d.inviterName} 的邀请，注册成功后双方都有奖励`
+    } else {
+      inviteInvalid.value = true
+      inviteHint.value = `${d.reason}，仍可继续注册`
+    }
+  } catch (e) {
+    // 校验失败不打断注册：提交时后端仍会尝试绑定，失败也不影响注册结果
+    inviteHint.value = ''
+  }
+})
 
 const form = reactive({
   username: '',
@@ -408,7 +436,9 @@ async function onSubmit() {
       email: form.email.trim(),
       phone: form.phone.trim(),
       code: form.code.trim(),
-      password: form.password
+      password: form.password,
+      // 无效码也照传：后端会静默忽略，不影响注册成功
+      inviteCode: inviteCode.value || undefined
     })
     toast('注册成功，已为你自动登录', 'success')
     router.replace(safeRedirect(route.query.redirect))
@@ -432,3 +462,43 @@ async function onSubmit() {
   }
 }
 </script>
+
+<style scoped>
+/* 邀请来源提示：来自邀请链接时显示，无效码只提示不阻断 */
+.reg-invite {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-bottom: 12px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #fff7ec;
+  border: 1px solid #ffd9b8;
+  font-size: 11px;
+  color: #a8642a;
+  line-height: 1.5;
+}
+
+.reg-invite--err {
+  background: #fdecec;
+  border-color: #f3c4c0;
+  color: #b23a3d;
+}
+
+.reg-invite__tag {
+  flex: none;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: rgba(255, 122, 26, .14);
+  font-weight: 600;
+}
+
+.reg-invite--err .reg-invite__tag {
+  background: rgba(229, 72, 77, .12);
+}
+
+.reg-invite__text {
+  flex: 1;
+  min-width: 0;
+}
+</style>

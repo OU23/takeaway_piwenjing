@@ -42,6 +42,7 @@ public class AuthService {
 
     private final AppUserMapper userMapper;
     private final SmsCodeService smsCodeService;
+    private final InviteService inviteService;
 
     @Value("${xingguang.auth.secret:xg-dev-secret-change-me-in-production}")
     private String secret;
@@ -49,9 +50,11 @@ public class AuthService {
     @Value("${xingguang.auth.token-ttl-hours:168}")
     private long tokenTtlHours;
 
-    public AuthService(AppUserMapper userMapper, SmsCodeService smsCodeService) {
+    public AuthService(AppUserMapper userMapper, SmsCodeService smsCodeService,
+                       InviteService inviteService) {
         this.userMapper = userMapper;
         this.smsCodeService = smsCodeService;
+        this.inviteService = inviteService;
     }
 
     /* ------------------------------ 注册 ------------------------------ */
@@ -64,7 +67,8 @@ public class AuthService {
      * 若先验码再报「用户名已占用」，用户的码就白烧了，只能重新发一次。
      */
     @Transactional
-    public AuthVO register(String username, String email, String phone, String code, String password) {
+    public AuthVO register(String username, String email, String phone, String code, String password,
+                           String inviteCode) {
         String name = username == null ? "" : username.trim();
         String mail = email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
         String tel = phone == null ? "" : phone.trim();
@@ -115,6 +119,8 @@ public class AuthService {
             throw new BizException(CODE_USERNAME_TAKEN, "用户名、邮箱或手机号已被占用");
         }
         log.info("[注册] 新用户 id={} username={} phone={}", u.getId(), name, maskPhone(tel));
+        // 邀请绑定与发奖：注册事务提交后执行；失败只记日志，绝不影响注册结果
+        inviteService.afterRegister(u.getId(), inviteCode);
         return tokenFor(u);
     }
 
@@ -231,7 +237,8 @@ public class AuthService {
         return TokenCodec.verify(token, secret, TokenCodec.AUD_USER);
     }
 
-    private AuthVO tokenFor(AppUser u) {
+    /** 为用户签发本系统令牌；第三方登录兑换 ticket 后复用同一套签发逻辑 */
+    public AuthVO tokenFor(AppUser u) {
         long exp = System.currentTimeMillis() / 1000L + tokenTtlHours * 3600L;
         AuthVO vo = new AuthVO();
         vo.setToken(TokenCodec.issue(u.getId(), TokenCodec.AUD_USER, exp, secret));
@@ -267,8 +274,8 @@ public class AuthService {
         };
     }
 
-    /** 与服务端一致的口令强度：8-64 位且同时含字母与数字 */
-    private static void checkPassword(String password) {
+    /** 与服务端一致的口令强度：8-64 位且同时含字母与数字；找回密码复用同一规则 */
+    static void checkPassword(String password) {
         if (password == null || password.length() < 8 || password.length() > 64) {
             throw new BizException(CODE_INVALID, "密码长度需为 8-64 位");
         }

@@ -14,6 +14,8 @@ public class AuthDTO {
         /** 短信验证码，由 /auth/sms/code 下发 */
         private String code;
         private String password;
+        /** 邀请码（可选）：来自邀请链接 /register?invite=CODE */
+        private String inviteCode;
     }
 
     /** 登录：account 可填用户名或邮箱 */
