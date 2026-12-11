@@ -159,8 +159,6 @@
         </div>
       </div>
 
-      <button type="button" class="mine-logout" @click="onLogout">退出登录</button>
-
       <div class="text-aux mt-16" style="text-align: center; line-height: 1.6">
         数创星光外卖 · 用户端 H5 原型<br />
         技术栈 Vue 3 + Vite + Spring Boot 3 + MySQL 8
@@ -230,7 +228,6 @@ import {
 import { yuan } from '../utils/format'
 import { useAppStore } from '../store/app'
 import { useAuthStore } from '../store/auth'
-import { confirmDialog } from '../utils/confirm'
 
 const app = useAppStore()
 const auth = useAuthStore()
@@ -239,18 +236,6 @@ const router = useRouter()
 /** 头部身份行：有手机号显示脱敏手机号，否则回落到邮箱 / 用户名 */
 const identity = computed(() => app.user?.phoneMasked || auth.accountLabel || '未绑定手机号')
 
-async function onLogout() {
-  const ok = await confirmDialog({
-    title: '退出登录',
-    message: '退出后需要重新登录才能查看订单与地址。',
-    confirmText: '退出',
-    danger: true
-  })
-  if (!ok) return
-  await auth.logout()
-  toast('已退出登录', 'success')
-  router.replace('/')
-}
 const counts = ref({})
 const addressCount = ref(0)
 const serverOpen = ref(false)
@@ -370,9 +355,9 @@ const quickOrders = [
 const menus = computed(() => [
   { label: '收货地址', icon: 'nearby', route: 'address', value: addressCount.value ? `${addressCount.value} 个` : '' },
   { label: '我的评价', icon: 'star', route: 'reviews' },
-  { label: '我的收藏', icon: 'heart', hint: '收藏店铺 / 商品（SRS 5.2.9）' },
-  { label: '邀请有礼', icon: 'gift', hint: '邀请有礼为 P2 选做项（SRS 4.6）' },
-  { label: '客服与帮助', icon: 'service', hint: '在线客服基于自建 IM（SRS 4.10）' },
+  { label: '我的收藏', icon: 'heart', route: 'favorites' },
+  { label: '邀请有礼', icon: 'gift', route: 'invite' },
+  { label: '客服与帮助', icon: 'service', route: 'service' },
   { label: '设置', icon: 'settings', route: 'settings' }
 ])
 
@@ -620,22 +605,5 @@ function onMenu(m) {
 
 .field::placeholder {
   color: var(--t-3);
-}
-
-/* 退出登录：整宽描边按钮，弱化到列表末尾，避免误触 */
-.mine-logout {
-  width: 100%;
-  height: 44px;
-  margin-top: 12px;
-  border-radius: var(--r-btn);
-  background: var(--bg-card);
-  border: 1px solid var(--line-strong);
-  font-size: var(--fs-body);
-  font-weight: var(--fw-title);
-  color: var(--c-error);
-}
-
-.mine-logout:active {
-  background: rgba(229, 72, 77, .06);
 }
 </style>

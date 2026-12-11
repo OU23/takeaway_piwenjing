@@ -47,18 +47,6 @@
         </template>
       </div>
 
-      <!-- 账户与安全 -->
-      <div class="card st-card">
-        <div class="st-group-title">账户与安全</div>
-        <div class="st-row" @click="onAccountDelete">
-          <div class="st-row__main">
-            <div class="st-row__label st-row__label--danger">注销账号</div>
-            <div class="st-row__desc">删除账号与全部数据，7 天冷静期内可联系客服撤回</div>
-          </div>
-          <Icon name="chevron" :size="13" color="#C4C7CE" />
-        </div>
-      </div>
-
       <!-- 关于 -->
       <div class="card st-card">
         <div class="st-group-title">关于</div>
@@ -72,6 +60,25 @@
         </div>
         <div class="st-row st-row--divided" @click="toast('隐私政策为 SRS 9.11 交付物，由法务提供文本', 'info')">
           <div class="st-row__main"><div class="st-row__label">隐私政策</div></div>
+          <Icon name="chevron" :size="13" color="#C4C7CE" />
+        </div>
+      </div>
+
+      <!-- 账户与安全 -->
+      <div class="card st-card">
+        <div class="st-group-title">账户与安全</div>
+        <div class="st-row" @click="onLogout">
+          <div class="st-row__main">
+            <div class="st-row__label">退出登录</div>
+            <div class="st-row__desc">退出后需要重新登录才能查看订单与地址</div>
+          </div>
+          <Icon name="chevron" :size="13" color="#C4C7CE" />
+        </div>
+        <div class="st-row st-row--divided" @click="onAccountDelete">
+          <div class="st-row__main">
+            <div class="st-row__label st-row__label--danger">注销账号</div>
+            <div class="st-row__desc">删除账号与全部数据，7 天冷静期内可联系客服撤回</div>
+          </div>
           <Icon name="chevron" :size="13" color="#C4C7CE" />
         </div>
       </div>
@@ -113,14 +120,18 @@
 
 <script setup>
 import { computed, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import NavBar from '../components/NavBar.vue'
 import Icon from '../components/Icon.vue'
 import { toast } from '../api/http'
 import { useSettingsStore } from '../store/settings'
+import { useAuthStore } from '../store/auth'
 import { getAtPath, groupedItems } from '../store/settings-schema'
 import { confirmDialog } from '../utils/confirm'
 
 const settings = useSettingsStore()
+const auth = useAuthStore()
+const router = useRouter()
 
 /** 按分组渲染（showIf 条件过滤后仍归入原分组卡片） */
 const groups = computed(() =>
@@ -171,6 +182,20 @@ async function onTime(item, e) {
   } catch (err) {
     toast(err?.message || '时刻格式不正确', 'error')
   }
+}
+
+/* ------------------------------ 退出登录 ------------------------------ */
+async function onLogout() {
+  const ok = await confirmDialog({
+    title: '退出登录',
+    message: '退出后需要重新登录才能查看订单与地址。',
+    confirmText: '退出',
+    danger: true
+  })
+  if (!ok) return
+  await auth.logout()
+  toast('已退出登录', 'success')
+  router.replace('/')
 }
 
 /* ------------------------------ 注销账号 ------------------------------ */
