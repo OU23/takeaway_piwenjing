@@ -4,10 +4,16 @@ import com.xingguang.delivery.common.PageResult;
 import com.xingguang.delivery.common.Result;
 import com.xingguang.delivery.dto.AdminLoginDTO;
 import com.xingguang.delivery.entity.*;
+import com.xingguang.delivery.service.AdminCsService;
+import com.xingguang.delivery.service.AdminInviteService;
 import com.xingguang.delivery.service.AdminService;
 import com.xingguang.delivery.support.CurrentAdmin;
 import com.xingguang.delivery.support.TokenCodec;
 import com.xingguang.delivery.vo.AdminUserVO;
+import com.xingguang.delivery.vo.CsConversationVO;
+import com.xingguang.delivery.vo.CsMessageVO;
+import com.xingguang.delivery.vo.InviteRewardVO;
+import com.xingguang.delivery.vo.InviteRuleVO;
 import com.xingguang.delivery.vo.OrderVO;
 import com.xingguang.delivery.vo.PaymentVO;
 import io.swagger.v3.oas.annotations.Operation;
@@ -29,6 +35,8 @@ import java.util.Map;
 public class AdminController {
 
     private final AdminService adminService;
+    private final AdminCsService adminCsService;
+    private final AdminInviteService adminInviteService;
     private final CurrentAdmin currentAdmin;
 
     @org.springframework.beans.factory.annotation.Value("${xingguang.auth.secret:xg-dev-secret-change-me-in-production}")
@@ -37,8 +45,11 @@ public class AdminController {
     @org.springframework.beans.factory.annotation.Value("${xingguang.auth.token-ttl-hours:168}")
     private long tokenTtlHours;
 
-    public AdminController(AdminService adminService, CurrentAdmin currentAdmin) {
+    public AdminController(AdminService adminService, AdminCsService adminCsService,
+                           AdminInviteService adminInviteService, CurrentAdmin currentAdmin) {
         this.adminService = adminService;
+        this.adminCsService = adminCsService;
+        this.adminInviteService = adminInviteService;
         this.currentAdmin = currentAdmin;
     }
 
@@ -175,5 +186,85 @@ public class AdminController {
     public Result<java.util.List<PaymentVO>> payments(@RequestParam(required = false) Long pageNum,
                                                       @RequestParam(required = false) Long pageSize) {
         return Result.ok(adminService.payments(pageNum, pageSize));
+    }
+
+    /* ---------------------------- 客服工作台 ---------------------------- */
+
+    @Operation(summary = "客服会话列表", description = "按最后消息时间倒序，含客服未读数")
+    @GetMapping("/cs/conversations")
+    public Result<PageResult<CsConversationVO>> csConversations(@RequestParam(required = false) String status,
+                                                                @RequestParam(required = false) String keyword,
+                                                                @RequestParam(required = false) Long pageNum,
+                                                                @RequestParam(required = false) Long pageSize) {
+        return Result.ok(adminCsService.conversations(status, keyword, pageNum, pageSize));
+    }
+
+    @Operation(summary = "客服会话消息", description = "afterId 为增量游标，不传则取最近 200 条")
+    @GetMapping("/cs/messages")
+    public Result<java.util.List<CsMessageVO>> csMessages(@RequestParam Long conversationId,
+                                                          @RequestParam(required = false) Long afterId) {
+        return Result.ok(adminCsService.messages(conversationId, afterId));
+    }
+
+    @Operation(summary = "人工回复客服会话", description = "以当前管理员名入库，用户端轮询可见")
+    @PostMapping("/cs/reply")
+    public Result<CsMessageVO> csReply(@RequestBody Map<String, Object> body) {
+        Long conversationId = body.get("conversationId") == null ? null
+                : Long.parseLong(String.valueOf(body.get("conversationId")));
+        Object content = body.get("content");
+        return Result.ok(adminCsService.reply(conversationId, content == null ? null : String.valueOf(content)));
+    }
+
+    /* ---------------------------- 邀请有礼 ---------------------------- */
+
+    @Operation(summary = "邀请规则列表", description = "含注册奖励与首单奖励的金额、上限与启用状态")
+    @GetMapping("/invite/rules")
+    public Result<java.util.List<InviteRuleVO>> inviteRules() {
+        return Result.ok(adminInviteService.rules());
+    }
+
+    @Operation(summary = "更新邀请规则", description = "金额单位分；单笔上限 1000 元，改后只影响新触发")
+    @PutMapping("/invite/rules/{id}")
+    public Result<InviteRuleVO> updateInviteRule(@PathVariable Long id,
+                                                 @RequestBody Map<String, Object> body) {
+        return Result.ok(adminInviteService.updateRule(id, body));
+    }
+
+    @Operation(summary = "邀请关系列表", description = "支持状态与关键字（昵称/邀请码）筛选")
+    @GetMapping("/invite/relations")
+    public Result<PageResult<Map<String, Object>>> inviteRelations(@RequestParam(required = false) String status,
+                                                                    @RequestParam(required = false) String keyword,
+                                                                    @RequestParam(required = false) Long pageNum,
+                                                                    @RequestParam(required = false) Long pageSize) {
+        return Result.ok(adminInviteService.relations(status, keyword, pageNum, pageSize));
+    }
+
+    @Operation(summary = "邀请奖励明细", description = "全局明细，支持状态与规则筛选；失败记录可重试")
+    @GetMapping("/invite/rewards")
+    public Result<PageResult<Map<String, Object>>> inviteRewards(@RequestParam(required = false) String status,
+                                                                  @RequestParam(required = false) String ruleKey,
+                                                                  @RequestParam(required = false) Long pageNum,
+                                                                  @RequestParam(required = false) Long pageSize) {
+        return Result.ok(adminInviteService.rewards(status, ruleKey, pageNum, pageSize));
+    }
+
+    @Operation(summary = "违规回退邀请奖励", description = "关系置为已回退，按当前余额逐笔扣回；重复调用不会二次扣款")
+    @PostMapping("/invite/relations/{id}/revoke")
+    public Result<Map<String, Object>> revokeInviteRelation(@PathVariable Long id,
+                                                            @RequestBody Map<String, Object> body) {
+        Object reason = body.get("reason");
+        return Result.ok(adminInviteService.revoke(id, reason == null ? null : String.valueOf(reason)));
+    }
+
+    @Operation(summary = "重试失败奖励", description = "仅 FAILED 可重试，成功加分并清除失败原因")
+    @PostMapping("/invite/rewards/{id}/retry")
+    public Result<InviteRewardVO> retryInviteReward(@PathVariable Long id) {
+        return Result.ok(adminInviteService.retry(id));
+    }
+
+    @Operation(summary = "邀请数据统计", description = "关系数、发奖/回退金额、今日新增与失败笔数")
+    @GetMapping("/invite/stats")
+    public Result<Map<String, Object>> inviteStats() {
+        return Result.ok(adminInviteService.stats());
     }
 }

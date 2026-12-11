@@ -128,6 +128,18 @@ export const adminApi = {
   dispatchOverview: () => get('/admin/dispatch/overview'),
   users: (params) => get('/admin/users', params),
   complaints: (params) => get('/admin/complaints', params),
+  // 客服工作台：会话列表 / 消息流 / 人工回复
+  csConversations: (params) => get('/admin/cs/conversations', params),
+  csMessages: (params) => get('/admin/cs/messages', params),
+  csReply: (conversationId, content) => post('/admin/cs/reply', { conversationId, content }),
+  // 邀请有礼：规则配置、关系风控、奖励明细
+  inviteRules: () => get('/admin/invite/rules'),
+  updateInviteRule: (id, data) => http.put(`/admin/invite/rules/${id}`, data),
+  inviteRelations: (params) => get('/admin/invite/relations', params),
+  inviteRewards: (params) => get('/admin/invite/rewards', params),
+  revokeInviteRelation: (id, reason) => post(`/admin/invite/relations/${id}/revoke`, { reason }),
+  retryInviteReward: (id) => post(`/admin/invite/rewards/${id}/retry`),
+  inviteStats: () => get('/admin/invite/stats'),
   payments: (params) => get('/admin/payments', params),
   // 文件与对象存储（MinIO）
   fileStatus: () => get('/admin/files/status'),
