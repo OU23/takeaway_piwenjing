@@ -24,6 +24,14 @@ services:
       # 门店 105 鲜花店的分类与商品（原 data.sql 漏配，只建了门店记录）
       - ./backend/src/main/resources/db/migration-flower-shop.sql:/docker-entrypoint-initdb.d/07-migration-flower-shop.sql:ro
       - ./backend/src/main/resources/db/migration-dish-image.sql:/docker-entrypoint-initdb.d/08-migration-dish-image.sql:ro
+      # 用户收藏（SRS 5.2.9）：全新建库时 schema.sql 已含该表，脚本用 IF NOT EXISTS 幂等
+      - ./backend/src/main/resources/db/migration-favorite.sql:/docker-entrypoint-initdb.d/09-migration-favorite.sql:ro
+      # 客服与帮助（SRS 4.10）：FAQ 内容 + 在线客服会话/消息，脚本幂等
+      - ./backend/src/main/resources/db/migration-help-center.sql:/docker-entrypoint-initdb.d/10-migration-help-center.sql:ro
+      # 邀请有礼（SRS 4.6）：邀请码/关系/规则/奖励明细，脚本幂等
+      - ./backend/src/main/resources/db/migration-invite.sql:/docker-entrypoint-initdb.d/11-migration-invite.sql:ro
+      # 第三方账号绑定（SRS 9.1）：OAuth 登录，脚本幂等
+      - ./backend/src/main/resources/db/migration-oauth.sql:/docker-entrypoint-initdb.d/12-migration-oauth.sql:ro
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p$$MYSQL_ROOT_PASSWORD"]
       interval: 5s
