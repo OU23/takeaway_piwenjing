@@ -2,23 +2,29 @@
   <div class="page page--notab" :class="{ 'page--subsidy': isRefinedShop }">
     <NavBar :brand="true" :title="shop.name || ''">
       <template #extra>
-        <Icon name="heart" :size="18" color="#fff" />
+        <button
+          class="shop-fav"
+          :class="{ 'shop-fav--on': favorited }"
+          :disabled="favLoading"
+          :aria-label="favorited ? '取消收藏该店铺' : '收藏该店铺'"
+          :aria-pressed="favorited"
+          @click="onToggleFavorite"
+        >
+          <Icon name="heart" :size="18" :color="favorited ? '#F54319' : '#fff'" />
+        </button>
       </template>
     </NavBar>
 
-    <!-- 补贴门店专属：配送/自取胶囊切换（仅104） -->
-    <div v-if="isRefinedShop" class="fulfill-switch">
-      <button
-        class="fulfill-switch__item"
-        :class="{ 'fulfill-switch__item--on': fulfillMode === 'delivery' }"
-        @click="fulfillMode = 'delivery'"
-      >配送</button>
-      <button
-        class="fulfill-switch__item"
-        :class="{ 'fulfill-switch__item--on': fulfillMode === 'pickup' }"
-        @click="fulfillMode = 'pickup'"
-      >自取</button>
-      <span class="fulfill-switch__badge">更省不用等</span>
+    <!-- 补贴门店专属：地址+搜索顶栏（仅104） -->
+    <div v-if="isRefinedShop" class="shop-top">
+      <button class="shop-top__loc" @click="onLocationTap">
+        <Icon name="nearby" :size="16" color="currentColor" />
+        <span class="ellipsis">{{ locationLabel }}</span>
+        <Icon name="chevron" :size="12" color="currentColor" class="shop-top__chev" />
+      </button>
+      <button class="shop-top__search" aria-label="搜索店内商品" @click="onSearchTap">
+        <Icon name="search" :size="18" color="currentColor" />
+      </button>
     </div>
 
     <div v-if="!ready" style="padding: 12px">
@@ -27,12 +33,60 @@
     </div>
 
     <template v-else>
-      <!-- 门店头图 -->
-      <PhImage class="shop-hero" :image="shop.headerImg" :label="shop.name" style="border-radius: 0" />
+      <!-- 门店头图：补贴门店用红色促销 banner，其它门店保持原图 -->
+      <div v-if="isRefinedShop" class="promo-hero">
+        <div class="promo-hero__bg">
+          <PhImage :image="shop.headerImg" :label="shop.name" />
+        </div>
+        <div class="promo-hero__mask"></div>
+        <div class="promo-hero__content">
+          <div class="promo-hero__brand">{{ shop.name }}</div>
+          <div class="promo-hero__title">招牌爆款</div>
+          <div class="promo-hero__sub">{{ heroDishName }}</div>
+          <div class="promo-hero__badges">
+            <span class="promo-hero__badge"><Icon name="clockFast" :size="12" /> 极速出餐</span>
+            <span class="promo-hero__badge"><Icon name="nearby" :size="12" /> 到店自取</span>
+            <span class="promo-hero__badge"><Icon name="truck" :size="12" /> 热饭到家</span>
+          </div>
+          <div class="promo-hero__strip">现点现做 · 热饭到家</div>
+        </div>
+      </div>
+      <PhImage v-else class="shop-hero" :image="shop.headerImg" :label="shop.name" style="border-radius: 0" />
 
-      <div class="page-body" style="margin-top: -14px">
+      <div class="page-body" :class="{ 'page-body--refined': isRefinedShop }" style="margin-top: -14px">
         <!-- 门店信息卡 -->
-        <div class="card">
+        <div class="card" :class="{ 'shop-card--refined': isRefinedShop }">
+          <div v-if="isRefinedShop" class="shop-head--refined">
+            <PhImage class="shop-head--refined__logo" :image="shop.logo" :label="shop.name" />
+            <div class="shop-head--refined__main">
+              <div class="row row--between">
+                <div class="shop-name ellipsis">{{ shop.name }}</div>
+                <span class="refine-open">{{ shop.statusLabel }}</span>
+              </div>
+              <div class="shop-head--refined__tags">
+                <span class="refine-tag refine-tag--hot">即提门店</span>
+                <span class="refine-tag refine-tag--blue">外卖</span>
+                <span class="refine-tag refine-tag--green">新店</span>
+              </div>
+              <div class="shop-stats shop-stats--refined">
+                <span class="text-warn"><Icon name="star" :size="11" color="#FF9500" /> {{ shop.rating }}</span>
+                <span>已售 {{ shop.monthSales }}+</span>
+                <span><Icon name="clockFast" :size="11" /> 约{{ shop.etaMinutes }}分钟</span>
+                <span>热销榜第1名</span>
+              </div>
+            </div>
+          </div>
+          <div v-if="isRefinedShop" class="shop-card--refined__extra">
+            <div v-if="shop.notice" class="shop-notice">
+              <span class="tag tag--promo">公告</span>
+              <span class="ellipsis">{{ shop.notice }}</span>
+            </div>
+            <div class="tag-list mt-8">
+              <span v-for="(p, i) in promos" :key="'p' + i" class="tag tag--promo">{{ p }}</span>
+              <span v-for="(t, i) in plainTags" :key="'t' + i" class="tag tag--plain">{{ t }}</span>
+            </div>
+          </div>
+          <template v-else>
           <div class="row row--between">
             <div class="shop-name ellipsis">{{ shop.name }}</div>
             <span class="tag" :class="shop.status === 'OPEN' ? 'tag--success' : 'tag--plain'">
@@ -70,7 +124,56 @@
             </span>
             <span v-for="(t, i) in plainTags" :key="'t' + i" class="tag tag--plain">{{ t }}</span>
           </div>
+          </template>
         </div>
+
+        <!-- 补贴门店专属：配送方式切换 / 优惠券 / 会员卡 / Tab（仅104，位于信息卡与菜单之间） -->
+        <template v-if="isRefinedShop">
+          <div class="fulfill-switch">
+            <button
+              class="fulfill-switch__item"
+              :class="{ 'fulfill-switch__item--on': fulfillMode === 'delivery' }"
+              @click="fulfillMode = 'delivery'"
+            >配送</button>
+            <button
+              class="fulfill-switch__item"
+              :class="{ 'fulfill-switch__item--on': fulfillMode === 'pickup' }"
+              @click="fulfillMode = 'pickup'"
+            >自取</button>
+            <span class="fulfill-switch__badge">更省不用等</span>
+          </div>
+
+          <div class="coupon-strip">
+            <div class="coupon-strip__item">
+              <span class="coupon-strip__label">超补</span>
+              <span class="coupon-strip__amount">¥{{ subsidyAmount }}</span>
+              <span class="coupon-strip__cond">满{{ subsidyThreshold }}可用</span>
+              <span class="coupon-strip__taken">已领</span>
+            </div>
+            <div class="coupon-strip__item coupon-strip__item--alt">
+              <span class="coupon-strip__amount">¥{{ subsidyAmount }}</span>
+              <span class="coupon-strip__cond">满{{ storeThreshold }}可用</span>
+              <span class="coupon-strip__note">门店加补{{ storeSubsidy }}元</span>
+            </div>
+            <button class="coupon-strip__more" @click="onCouponMore">更多›</button>
+          </div>
+
+          <div class="member-strip">
+            <span class="member-strip__badge">超级膨胀卡</span>
+            <span class="member-strip__text">再享9.8折 优惠可叠加</span>
+            <button class="member-strip__btn" @click="onMemberTap">去开卡›</button>
+          </div>
+
+          <div class="shop-tabs">
+            <button
+              v-for="t in shopTabs"
+              :key="t.key"
+              class="shop-tabs__item"
+              :class="{ 'shop-tabs__item--on': activeShopTab === t.key }"
+              @click="activeShopTab = t.key"
+            >{{ t.label }}<span v-if="t.suffix" class="shop-tabs__suffix">{{ t.suffix }}</span></button>
+          </div>
+        </template>
 
         <!-- 左分类 + 右商品 -->
         <div class="card mt-12">
@@ -308,7 +411,8 @@ import Stepper from '../components/Stepper.vue'
 import SpecSheet from '../components/SpecSheet.vue'
 import {
   addToCart, clearCart, getCart, getDish, getShopDetail, removeCartItem, updateCartItem,
-  getShopQuality, queryTraceCode, submitQualityReview
+  getShopQuality, queryTraceCode, submitQualityReview,
+  getFavoriteStatus, toggleFavorite
 } from '../api'
 import { toast } from '../api/http'
 import { yuan } from '../utils/format'
@@ -322,7 +426,17 @@ const app = useAppStore()
 const shopId = route.params.shopId
 // 补贴价门店（104 星光牛肉面）专属 UI，其它门店保持原样
 const isRefinedShop = computed(() => String(shopId) === '104')
+// 店铺收藏：状态以服务端为准（静默查询失败时保持未收藏，不打扰浏览）
+const favorited = ref(false)
+const favLoading = ref(false)
+
 const fulfillMode = ref('delivery') // delivery / pickup，仅补贴门店展示切换
+const activeShopTab = ref('menu') // 补贴门店 Tab：menu / review / merchant
+const shopTabs = [
+  { key: 'menu', label: '外卖' },
+  { key: 'review', label: '点评', suffix: '100+' },
+  { key: 'merchant', label: '商家' }
+]
 // 补贴门店分类栏图标：按名称关键词映射，无匹配用通用符号
 function catIcon(name) {
   const n = String(name || '')
@@ -340,6 +454,32 @@ function catIcon(name) {
 const shop = ref({})
 const categories = ref([])
 const dishes = ref([])
+// ---- 补贴门店（104）展示用派生数据：优先真实字段，缺失项用可解释的兜底 ----
+// 顶栏定位文案：取地址首段
+const locationLabel = computed(() => {
+  const a = String(shop.value.address || '').trim()
+  return a ? (a.split(/[·\s]/)[0] || a) : '当前位置'
+})
+// 头图副标题：首个招牌菜名
+const heroDishName = computed(() => {
+  const hero = (dishes.value || []).find(d => /招牌|推荐/.test(d.name || '')) || dishes.value[0]
+  return hero?.name ? `${hero.name} · 现点现做` : (shop.value.name || '')
+})
+// 优惠券金额：优先取划线价差额，无划线价时取门店满减数字
+const subsidyAmount = computed(() => {
+  const withOrigin = (dishes.value || []).filter(d => d.originPrice && d.originPrice > d.price)
+  if (withOrigin.length) return yuan(Math.min(...withOrigin.map(d => d.originPrice - d.price)))
+  const hit = String((shop.value.promotions || [])[0] || '').match(/(\d+)/)
+  return hit ? hit[1] : '5'
+})
+const subsidyThreshold = computed(() => {
+  const hit = String((shop.value.promotions || [])[0] || '').match(/满\s*¥?(\d+)/)
+  return hit ? hit[1] : '20'
+})
+// 第二张券的门槛/加补：门店数据无对应字段，用固定展示值（仅UI演示）
+const storeThreshold = '25'
+const storeSubsidy = '6.5'
+
 const cart = ref({ lines: [], itemAmount: 0, totalQuantity: 0 })
 const ready = ref(false)
 const cartOpen = ref(false)
@@ -688,6 +828,7 @@ onMounted(async () => {
     activeCat.value = categories.value[0]?.id || null
     // 品质专区独立加载，失败不拖垮门店主链路
     loadQuality()
+    loadFavoriteStatus()
   } finally {
     ready.value = true
   }
@@ -695,6 +836,31 @@ onMounted(async () => {
   measureSections()
   window.addEventListener('resize', measureSections)
 })
+
+/* ------------------------ 店铺收藏（SRS 5.2.9） ------------------------ */
+async function loadFavoriteStatus() {
+  try {
+    const r = await getFavoriteStatus('SHOP', shopId)
+    favorited.value = !!r?.data?.favorited
+  } catch {
+    // 静默失败：收藏状态是辅助信息，不该挡住门店浏览
+    favorited.value = false
+  }
+}
+
+async function onToggleFavorite() {
+  if (favLoading.value) return
+  favLoading.value = true
+  try {
+    const r = await toggleFavorite('SHOP', shopId)
+    favorited.value = !!r?.data?.favorited
+    toast(favorited.value ? '已收藏该店铺' : '已取消收藏', 'success')
+  } catch (e) {
+    toast(e?.message || '操作失败，请重试', 'error')
+  } finally {
+    favLoading.value = false
+  }
+}
 
 /* 透明厨房：溯源码查询 / 评分提交 */
 async function doTraceQuery() {
@@ -848,6 +1014,20 @@ function changeLine(line, quantity) {
   })
 }
 
+/* ---- 补贴门店顶栏/优惠券/会员条的轻量交互（仅104可见） ---- */
+function onLocationTap() {
+  toast(`当前配送至：${locationLabel.value}`, 'info')
+}
+function onSearchTap() {
+  toast('店内搜索即将开放', 'info')
+}
+function onCouponMore() {
+  toast('更多优惠券即将开放', 'info')
+}
+function onMemberTap() {
+  toast('会员卡开通即将开放', 'info')
+}
+
 async function clearAll() {
   cart.value = { ...cart.value, lines: [] }
   cartVersion += 1
@@ -877,6 +1057,22 @@ function goCheckout() {
 </script>
 
 <style scoped>
+/* 店铺收藏按钮：NavBar extra 内，默认白描边图标，收藏后加浅底强调 */
+.shop-fav {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+.shop-fav--on {
+  background: rgba(255, 255, 255, .22);
+}
+.shop-fav:disabled { opacity: .5; cursor: default; }
+
 .shop-hero {
   width: 100%;
   height: 132px;
@@ -968,19 +1164,16 @@ function goCheckout() {
 }
 /*
  * 补贴门店遮挡修复：
- * 常规尺寸 menu 用固定 58vh 内部滚动，padding 留白即可；
- * 但矮屏(<720px高)下 menu 顶部已约 401px，58vh 会让它延伸到视口外、被底部
- * fixed 促销条+购物车压住，内部滚到底也够不着。故矮屏改为页面整体滚动、
- * menu 自适应高度不内部滚动，固定栏自然贴视口底，滚页面即可看全。
+ * 整页风格头部新增地址栏/banner/优惠券/会员条/Tab 约 250px，
+ * 首条商品 top 已达 710px，而固定促销条+购物车从 721px 起，
+ * 继续用 58vh 内部滚动会让首屏商品被压住且够不着。
+ * 统一改为页面整体滚动、menu 自适应高度，所有尺寸下商品均可完整触达。
  */
-.page--subsidy .menu__right { padding-bottom: 95px; }
-@media (max-height: 720px) {
-  .page--subsidy .menu { height: auto; min-height: 0; }
-  .page--subsidy .menu__left,
-  .page--subsidy .menu__right { overflow-y: visible; }
-  .page--subsidy .menu__right { padding-bottom: 95px; }
-  .page--subsidy.page { padding-bottom: 110px; }
-}
+.page--subsidy .menu { height: auto; min-height: 0; }
+.page--subsidy .menu__left,
+.page--subsidy .menu__right { overflow-y: visible; }
+.page--subsidy .menu__right { padding-bottom: 8px; }
+.page--subsidy.page { padding-bottom: 118px; }
 
 /*
  * 右侧分组标题做成「通栏色带」而不是普通文字：
@@ -1199,4 +1392,113 @@ function goCheckout() {
   background: linear-gradient(90deg, #ff5b3d, #e8380d); color: #fff;
   font-size: 11px; text-align: center; padding: 5px 8px;
 }
+
+/* ================= 补贴门店整页风格（全部限定 page--subsidy，其它门店无这些DOM） ================= */
+.page--subsidy .shop-top {
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 12px; background: #fff;
+}
+.page--subsidy .shop-top__loc {
+  display: flex; align-items: center; gap: 3px; flex: 1; min-width: 0;
+  border: none; background: transparent; padding: 4px 0;
+  font-size: 14px; font-weight: 600; color: var(--t-1); text-align: left;
+}
+.page--subsidy .shop-top__chev { transform: rotate(90deg); color: var(--t-3); }
+.page--subsidy .shop-top__search {
+  width: 32px; height: 32px; flex: none; display: flex; align-items: center; justify-content: center;
+  border: none; background: transparent; color: var(--t-2);
+}
+
+.page--subsidy .promo-hero {
+  position: relative; height: 188px; overflow: hidden; background: #b8231a;
+}
+.page--subsidy .promo-hero__bg,
+.page--subsidy .promo-hero__bg :deep(.ph),
+.page--subsidy .promo-hero__bg :deep(.ph__img) { position: absolute; inset: 0; width: 100%; height: 100%; }
+.page--subsidy .promo-hero__bg :deep(.ph__img) { object-position: center 30%; }
+.page--subsidy .promo-hero__mask {
+  position: absolute; inset: 0;
+  background: linear-gradient(100deg, rgba(150,18,10,.92) 0%, rgba(168,24,14,.72) 48%, rgba(160,20,10,.12) 100%);
+}
+.page--subsidy .promo-hero__content { position: absolute; inset: 0; padding: 16px 14px; color: #fff; }
+.page--subsidy .promo-hero__brand { font-size: 14px; font-weight: 700; opacity: .9; letter-spacing: 2px; }
+.page--subsidy .promo-hero__title {
+  font-size: 40px; font-weight: 900; letter-spacing: 2px; line-height: 1.15; margin-top: 6px;
+  text-shadow: 0 2px 0 #8c130c, 0 4px 10px rgba(0,0,0,.3);
+}
+.page--subsidy .promo-hero__sub { font-size: 15px; font-weight: 600; margin-top: 2px; color: #ffe9b0; }
+.page--subsidy .promo-hero__badges { display: flex; gap: 6px; margin-top: 12px; flex-wrap: wrap; }
+.page--subsidy .promo-hero__badge {
+  display: inline-flex; align-items: center; gap: 2px;
+  background: rgba(0,0,0,.28); border: 1px solid rgba(255,255,255,.35);
+  border-radius: 10px; padding: 2px 7px; font-size: 10px;
+}
+.page--subsidy .promo-hero__strip {
+  display: inline-block; margin-top: 12px; padding: 3px 9px;
+  background: linear-gradient(90deg, #ffd447, #ff9f1a); color: #7a2a00;
+  border-radius: 11px; font-size: 11px; font-weight: 700;
+}
+
+.page--subsidy .page-body--refined { margin-top: -10px !important; }
+.page--subsidy .shop-card--refined { padding: 12px; }
+.page--subsidy .shop-head--refined { display: flex; gap: 10px; align-items: flex-start; }
+.page--subsidy .shop-head--refined__logo { width: 64px; height: 64px; flex: none; border-radius: 8px; }
+.page--subsidy .shop-head--refined__main { flex: 1; min-width: 0; }
+.page--subsidy .shop-head--refined__main .shop-name { font-size: 18px; max-width: none; }
+.page--subsidy .refine-open { font-size: 11px; color: #0f9d76; }
+.page--subsidy .shop-head--refined__tags { display: flex; gap: 5px; margin-top: 5px; }
+.page--subsidy .refine-tag { font-size: 10px; padding: 1px 5px; border-radius: 3px; }
+.page--subsidy .refine-tag--hot { background: #fff1e8; color: #f54319; }
+.page--subsidy .refine-tag--blue { background: #eaf4ff; color: #1677ff; }
+.page--subsidy .refine-tag--green { background: #eaf8f1; color: #0f9d76; }
+.page--subsidy .shop-stats--refined { gap: 12px; margin-top: 8px; font-size: 11px; }
+.page--subsidy .shop-card--refined__extra { margin-top: 10px; }
+
+.page--subsidy .fulfill-switch { margin: 10px 0 0; }
+.page--subsidy .coupon-strip {
+  display: flex; align-items: stretch; gap: 6px; margin-top: 10px;
+  background: #fff5f2; border-radius: 8px; padding: 8px;
+}
+.page--subsidy .coupon-strip__item {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 3px;
+  background: #fff; border: 1px solid #ffd6c8; border-radius: 6px;
+  padding: 5px 7px; flex: 1; min-width: 0;
+}
+.page--subsidy .coupon-strip__item--alt { border-color: #ffe0b2; }
+.page--subsidy .coupon-strip__label {
+  font-size: 9px; color: #fff; background: #f54319; border-radius: 3px; padding: 1px 3px;
+}
+.page--subsidy .coupon-strip__amount { font-size: 16px; font-weight: 800; color: #f54319; }
+.page--subsidy .coupon-strip__cond { font-size: 10px; color: var(--t-3); }
+.page--subsidy .coupon-strip__taken { font-size: 9px; color: #999; margin-left: auto; }
+.page--subsidy .coupon-strip__note { font-size: 9px; color: #e08a1a; width: 100%; }
+.page--subsidy .coupon-strip__more {
+  border: none; background: transparent; color: #f54319; font-size: 11px; white-space: nowrap; padding: 0 2px;
+}
+
+.page--subsidy .member-strip {
+  display: flex; align-items: center; gap: 7px; margin-top: 8px;
+  background: linear-gradient(90deg, #fff6e2, #ffefd0); border-radius: 8px; padding: 7px 9px;
+}
+.page--subsidy .member-strip__badge {
+  font-size: 10px; font-weight: 700; color: #fff;
+  background: linear-gradient(90deg, #8a5a2b, #c9964f); border-radius: 4px; padding: 2px 6px;
+}
+.page--subsidy .member-strip__text { flex: 1; font-size: 11px; color: #8a5a2b; }
+.page--subsidy .member-strip__btn { border: none; background: transparent; color: #a8722f; font-size: 11px; }
+
+.page--subsidy .shop-tabs {
+  display: flex; gap: 22px; align-items: center; margin-top: 12px;
+  background: #fff; border-radius: 8px 8px 0 0; padding: 10px 12px 6px;
+}
+.page--subsidy .shop-tabs__item {
+  position: relative; border: none; background: transparent;
+  font-size: 15px; color: var(--t-2); padding: 4px 0 8px;
+}
+.page--subsidy .shop-tabs__item--on { color: #f54319; font-weight: 700; }
+.page--subsidy .shop-tabs__item--on::after {
+  content: ''; position: absolute; left: 50%; bottom: 2px; transform: translateX(-50%);
+  width: 18px; height: 3px; border-radius: 2px; background: #f54319;
+}
+.page--subsidy .shop-tabs__suffix { font-size: 10px; color: var(--t-3); margin-left: 2px; }
 </style>
