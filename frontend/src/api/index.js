@@ -1,4 +1,5 @@
 import http from './http'
+import { getApiBase } from './base'
 
 /* -------------------------------- 账号认证 --------------------------------
  * 四个接口都带 silent：登录/注册失败要在表单上就地提示，
@@ -8,6 +9,26 @@ export const registerAccount = (data) => http.post('/auth/register', data, { sil
 export const loginAccount = (data) => http.post('/auth/login', data, { silent: true })
 export const getSession = () => http.get('/auth/me', { silent: true })
 export const logoutAccount = () => http.post('/auth/logout', null, { silent: true })
+
+/* ------------------------------ 第三方登录 ------------------------------ */
+// 可用渠道：未配置的 ready=false，前端显示「待配置」
+export const getOAuthProviders = () => http.get('/auth/oauth/providers', { silent: true })
+// 回调页用一次性 ticket 换本系统令牌
+export const exchangeOAuthTicket = (ticket) =>
+  http.post('/auth/oauth/exchange', { ticket }, { silent: true })
+// 发起授权是浏览器整页跳转（不是 XHR）；带上前端来源，供后端回调后跳回正确地址
+export const oauthAuthorizeUrl = (provider) => {
+  const base = `${getApiBase()}/auth/oauth/${encodeURIComponent(provider)}/authorize`
+  const frontend = typeof window === 'undefined' ? '' : window.location.origin
+  return frontend ? `${base}?frontend=${encodeURIComponent(frontend)}` : base
+}
+
+/* ------------------------------ 找回账号 ------------------------------ */
+// 手机号 + 验证码 → 脱敏账号 + 一次性凭证；验证码校验通过即作废
+export const lookupAccount = (data) => http.post('/auth/recover/lookup', data, { silent: true })
+// 用凭证重置密码：凭证一次性、5 分钟有效
+export const resetPasswordByTicket = (data) =>
+  http.post('/auth/recover/reset', data, { silent: true })
 
 /* 手机验证码登录：发码与校验同样走 silent，错误就地提示 */
 export const sendSmsCode = (phone) => http.post('/auth/sms/code', { phone }, { silent: true })
@@ -101,6 +122,41 @@ export const uploadReviewImage = (file) => {
     silent: true
   })
 }
+
+/* -------------------------------- 收藏 -------------------------------- */
+export const listFavorites = () => http.get('/favorites')
+// 切换收藏：已收藏则取消、未收藏则新增；返回切换后的 favorited 状态
+export const toggleFavorite = (targetType, targetId) =>
+  http.post('/favorites/toggle', { targetType, targetId })
+// 单个目标状态查询，静默：未登录/接口失败不应打断页面渲染
+export const getFavoriteStatus = (targetType, targetId) =>
+  http.get('/favorites/status', { params: { targetType, targetId }, silent: true })
+
+/* ------------------------------ 客服与帮助 ------------------------------ */
+// FAQ 是公开内容：未登录也能看，只有会话与反馈需要登录
+export const getHelpFaqs = (params) => http.get('/help/faqs', { params })
+// 反馈提交失败要落在表单上，silent 避免与表单错误重复提示
+export const submitFeedback = (data) => http.post('/feedback', data, { silent: true })
+// 我的反馈是页面次要信息：失败时不打断帮助内容，静默处理
+export const listMyFeedback = () => http.get('/feedback/mine', { silent: true })
+// 客服会话：没有时服务端自动创建并写入欢迎语，返回最近 50 条消息
+export const getCsConversation = () => http.get('/cs/conversation')
+// 发消息返回「用户消息 + 智能客服应答」，前端直接追加，不必等轮询
+export const sendCsMessage = (content) => http.post('/cs/messages', { content }, { silent: true })
+// 5 秒一次的增量轮询：必须静默，否则网络抖动会反复弹 toast
+export const pollCsMessages = (afterId) =>
+  http.get('/cs/messages', { params: { afterId }, silent: true })
+
+/* ------------------------------ 邀请有礼 ------------------------------ */
+// 首次调用会自动生成邀请码
+export const getInviteSummary = () => http.get('/invite/summary')
+export const getInviteRelations = (params) => http.get('/invite/relations', { params })
+export const getInviteRewards = (params) => http.get('/invite/rewards', { params })
+// 补绑失败要在页面上就地说明原因，silent 避免与内联提示重复
+export const bindInviteCode = (code) => http.post('/invite/bind', { code }, { silent: true })
+// 注册页实时校验邀请码（公开接口，不返回邀请人敏感信息）
+export const validateInviteCode = (code) =>
+  http.get('/invite/validate', { params: { code }, silent: true })
 
 /* ------------------------------ 运营后台 ------------------------------ */
 // M14 修复：用户端 H5 移除后台管理能力（/admin 路由与接口），运营后台统一走 admin-web

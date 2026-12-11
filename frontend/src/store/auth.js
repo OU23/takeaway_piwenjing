@@ -78,10 +78,10 @@ export const useAuthStore = defineStore('auth', {
       }
     },
 
-    async register({ username, email, phone, code, password }) {
+    async register({ username, email, phone, code, password, inviteCode }) {
       this.pending = true
       try {
-        const r = await registerAccount({ username, email, phone, code, password })
+        const r = await registerAccount({ username, email, phone, code, password, inviteCode })
         this.apply(r.data)
         return r.data
       } finally {

@@ -57,6 +57,25 @@ xingguang:
     # 演示身份开关（SRS 9.3 / 审查报告 S3）：允许未携带令牌回落演示账号（C 端演示用户 /
     # 超管 / 骑手），仅限本地开发与 e2e；生产环境必须为 false（启动自检会告警）。
     demo-identity-enabled: ${XG_DEMO_IDENTITY:true}
+  # 第三方登录（OAuth2 授权码）：apibot 参数全部走环境变量，缺项时该 provider 自动不可用；
+  # mock 为本地联调内置 provider，不依赖外部网络。
+  oauth:
+    # 回调后跳回的前端基地址；留空则按请求 Host 推断（网关 9000 / 直连 5173 均可回跳）
+    frontend-base: ${XG_OAUTH_FRONTEND_BASE:}
+    providers:
+      apibot:
+        name: ApiBot
+        enabled: ${XG_OAUTH_APIBOT_ENABLED:false}
+        authorize-url: ${XG_OAUTH_APIBOT_AUTHORIZE_URL:}
+        token-url: ${XG_OAUTH_APIBOT_TOKEN_URL:}
+        userinfo-url: ${XG_OAUTH_APIBOT_USERINFO_URL:}
+        client-id: ${XG_OAUTH_APIBOT_CLIENT_ID:}
+        client-secret: ${XG_OAUTH_APIBOT_CLIENT_SECRET:}
+        scope: ${XG_OAUTH_APIBOT_SCOPE:openid profile}
+      mock:
+        name: 演示授权
+        enabled: true
+
   # 渠道支付回调验签密钥（S1）：生产必须用 XG_PAY_NOTIFY_SECRET 注入
   pay:
     notify-secret: ${XG_PAY_NOTIFY_SECRET:xg-dev-pay-notify-secret}

@@ -18,6 +18,10 @@ const routes = [
   { path: '/mine', name: 'mine', component: () => import('../views/MineView.vue'), meta: { tab: true, requiresAuth: true } },
 
   { path: '/login', name: 'login', component: () => import('../views/LoginView.vue'), meta: { guestOnly: true, wide: true } },
+  // 第三方授权回调：不要求登录，用一次性 ticket 换令牌后进入站内
+  { path: '/oauth/callback', name: 'oauthCallback', component: () => import('../views/OAuthCallbackView.vue') },
+  // 找回账号：手机号 + 验证码 → 脱敏账号 → 重置密码
+  { path: '/forgot', name: 'forgot', component: () => import('../views/ForgotView.vue'), meta: { wide: true } },
   { path: '/register', name: 'register', component: () => import('../views/RegisterView.vue'), meta: { guestOnly: true, wide: true } },
 
   { path: '/shop/:shopId', name: 'shop', component: () => import('../views/ShopView.vue') },
@@ -27,6 +31,12 @@ const routes = [
   { path: '/order/:orderNo', name: 'orderDetail', component: () => import('../views/OrderDetailView.vue'), meta: { requiresAuth: true } },
   { path: '/review/:orderNo', name: 'review', component: () => import('../views/ReviewView.vue'), meta: { requiresAuth: true } },
   { path: '/reviews', name: 'myReviews', component: () => import('../views/MyReviewsView.vue'), meta: { requiresAuth: true } },
+  { path: '/favorites', name: 'favorites', component: () => import('../views/FavoritesView.vue'), meta: { requiresAuth: true } },
+  // 邀请有礼（SRS 4.6）：邀请码、进度、邀请记录与奖励明细
+  { path: '/invite', name: 'invite', component: () => import('../views/InviteView.vue'), meta: { requiresAuth: true } },
+  // 客服与帮助（SRS 4.10）：帮助中心公开内容，会话与反馈需登录后绑定用户
+  { path: '/service', name: 'service', component: () => import('../views/ServiceView.vue'), meta: { requiresAuth: true } },
+  { path: '/service/chat', name: 'serviceChat', component: () => import('../views/ServiceChatView.vue'), meta: { requiresAuth: true } },
   { path: '/settings', name: 'settings', component: () => import('../views/SettingsView.vue'), meta: { requiresAuth: true } },
   { path: '/rider/login', name: 'riderLogin', component: () => import('../views/RiderLoginView.vue') },
   { path: '/rider', name: 'riderHome', component: () => import('../views/RiderHomeView.vue') },
