@@ -365,7 +365,6 @@ public class InviteService {
             throw new BizException(10001, "邀请码无效、已绑定过或不能邀请自己");
         }
         txService.grantForRelation(rel.getId(), InviteTxService.RULE_REGISTER);
-        milestoneService.checkAndGrant(rel.getInviterId());
 
         Map<String, Object> r = new LinkedHashMap<>();
         r.put("relationId", rel.getId());
@@ -391,8 +390,7 @@ public class InviteService {
                 InviteRelation rel = txService.bind(userId, inviteCode, "REGISTER", registerIp);
                 if (rel != null) {
                     txService.grantForRelation(rel.getId(), InviteTxService.RULE_REGISTER);
-                    // 阶梯奖励：新绑定可能让邀请人跨过门槛
-                    milestoneService.checkAndGrant(rel.getInviterId());
+                    // 阶梯奖励已在 bind 的同一事务内检查，避免新事务看不到刚建立的关系
                 }
             } catch (Exception e) {
                 log.warn("[邀请] 注册绑定失败 userId={} code={} err={}", userId, inviteCode, e.getMessage());

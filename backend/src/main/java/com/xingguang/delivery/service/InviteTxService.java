@@ -12,6 +12,8 @@ import com.xingguang.delivery.mapper.InviteRelationMapper;
 import com.xingguang.delivery.mapper.InviteRewardMapper;
 import com.xingguang.delivery.mapper.InviteRuleMapper;
 import com.xingguang.delivery.mapper.OrdersMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,6 +39,8 @@ import java.util.Map;
  */
 @Service
 public class InviteTxService {
+
+    private static final Logger log = LoggerFactory.getLogger(InviteTxService.class);
 
     public static final String RULE_REGISTER = "REGISTER_REWARD";
     public static final String RULE_FIRST_ORDER = "FIRST_ORDER_REWARD";
@@ -126,6 +130,14 @@ public class InviteTxService {
             return;
         }
         doGrant(rel, rule);
+
+        // 阶梯检查放在发奖事务内：与注册奖励共用同一事务更新邀请人余额，
+        // 既避免新事务看不到刚建立的关系（滞后一次），也避免两笔事务争同一行锁。
+        try {
+            milestoneService.checkAndGrant(rel.getInviterId());
+        } catch (Exception e) {
+            log.warn("[邀请] 阶梯奖励检查失败 inviter={} err={}", rel.getInviterId(), e.getMessage());
+        }
     }
 
     /**

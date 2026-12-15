@@ -12,6 +12,8 @@ import com.xingguang.delivery.mapper.InviteMilestoneMapper;
 import com.xingguang.delivery.mapper.InviteRelationMapper;
 import com.xingguang.delivery.vo.InviteMilestoneVO;
 import com.xingguang.delivery.vo.InviteRankingVO;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -38,6 +40,8 @@ import java.util.stream.Collectors;
 @Service
 public class MilestoneService {
 
+    private static final Logger log = LoggerFactory.getLogger(MilestoneService.class);
+
     private final InviteMilestoneMapper milestoneMapper;
     private final InviteMilestoneGrantMapper grantMapper;
     private final InviteRelationMapper relationMapper;
@@ -53,8 +57,16 @@ public class MilestoneService {
         this.userMapper = userMapper;
     }
 
-    /** 注册绑定 / 补绑成功后调用：检查所有已达标但尚未发放的阶梯。 */
-    @Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = Exception.class)
+    /**
+     * 绑定关系入库后调用：检查所有已达标但尚未发放的阶梯。
+     *
+     * <p>必须用默认的 REQUIRED 加入调用方（bind）事务，才能看到刚插入的关系。
+     * 曾用 REQUIRES_NEW，在注册 afterCommit 回调里看不到刚建立的关系，
+     * 导致阶梯发奖滞后一次（第 3 人达标不发，第 4 人才发）。
+     *
+     * <p>单笔发放失败只记日志、不抛异常，避免污染绑定事务。
+     */
+    @Transactional(rollbackFor = Exception.class)
     public void checkAndGrant(long userId) {
         int count = effectiveCount(userId);
         List<InviteMilestone> list = milestoneMapper.selectList(Wrappers.<InviteMilestone>lambdaQuery()
@@ -81,8 +93,8 @@ public class MilestoneService {
             }
             int rows = userMapper.creditBalance(userId, amount);
             if (rows == 0) {
-                // 用户不存在/已注销：抛异常让本笔事务回滚，明细也不会留下
-                throw new BizException(10001, "阶梯奖励发放失败：用户不存在");
+                // 用户不存在/已注销：只记日志，不能抛异常污染绑定事务
+                log.warn("[阶梯] 发放失败 userId={} milestone={} 用户不存在或已注销", userId, m.getId());
             }
         }
     }
