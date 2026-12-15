@@ -140,6 +140,9 @@ export const adminApi = {
   revokeInviteRelation: (id, reason) => post(`/admin/invite/relations/${id}/revoke`, { reason }),
   retryInviteReward: (id) => post(`/admin/invite/rewards/${id}/retry`),
   inviteStats: () => get('/admin/invite/stats'),
+  // 邀请阶梯配置
+  inviteMilestones: () => get('/admin/invite/milestones'),
+  updateInviteMilestone: (id, data) => http.put(`/admin/invite/milestones/${id}`, data),
   payments: (params) => get('/admin/payments', params),
   // 文件与对象存储（MinIO）
   fileStatus: () => get('/admin/files/status'),

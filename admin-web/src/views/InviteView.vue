@@ -97,6 +97,35 @@
       <p class="muted mt-12">
         上限填 0 表示不限；单笔奖励上限 1000 元。修改只影响之后的新奖励，不回溯已发记录。
       </p>
+
+      <div class="ms-admin">
+        <div class="ms-admin__title">阶梯奖励配置</div>
+        <table class="tbl">
+          <thead>
+            <tr>
+              <th>阶梯</th>
+              <th>邀请人数</th>
+              <th>奖励（元）</th>
+              <th>状态</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="m in milestones" :key="m.id">
+              <td>{{ m.name }}</td>
+              <td><input v-model.number="m.threshold" class="input input--sm num" type="number" min="1" /></td>
+              <td><input v-model.number="m.rewardYuan" class="input input--sm num" type="number" min="0" step="0.01" /></td>
+              <td>
+                <button class="btn btn--sm" :class="m.enabled ? 'btn--primary' : ''" @click="m.enabled = !m.enabled">
+                  {{ m.enabled ? '已启用' : '已停用' }}
+                </button>
+              </td>
+              <td><button class="btn btn--primary btn--sm" @click="saveMilestone(m)">保存</button></td>
+            </tr>
+            <tr v-if="!milestones.length"><td colspan="5" class="empty">暂无阶梯配置</td></tr>
+          </tbody>
+        </table>
+      </div>
     </div>
 
     <!-- 邀请关系 -->
@@ -257,6 +286,7 @@ const stats = ref({})
 const rules = ref([])
 const relations = ref([])
 const rewards = ref([])
+const milestones = ref([])
 
 const relStatus = ref('ALL')
 const relKeyword = ref('')
@@ -283,7 +313,7 @@ onMounted(loadAll)
 
 async function loadAll() {
   error.value = ''
-  await Promise.all([loadStats(), loadRules(), loadRelations(), loadRewards()])
+  await Promise.all([loadStats(), loadRules(), loadRelations(), loadRewards(), loadMilestones()])
 }
 
 async function loadStats() {
@@ -306,6 +336,31 @@ async function loadRules() {
     }))
   } catch (e) {
     error.value = e.message || '规则加载失败'
+  }
+}
+
+async function loadMilestones() {
+  try {
+    const r = await adminApi.inviteMilestones()
+    milestones.value = (r.data || []).map((x) => ({ ...x, rewardYuan: (x.reward || 0) / 100 }))
+  } catch (e) {
+    error.value = e.message || '阶梯配置加载失败'
+  }
+}
+
+async function saveMilestone(m) {
+  try {
+    await adminApi.updateInviteMilestone(m.id, {
+      name: m.name,
+      threshold: Number(m.threshold) || 1,
+      reward: Math.round((Number(m.rewardYuan) || 0) * 100),
+      enabled: m.enabled ? 1 : 0
+    })
+    tip.value = `「${m.name}」已保存，后续新达标按新配置执行`
+    setTimeout(() => { tip.value = '' }, 3000)
+    await loadMilestones()
+  } catch (e) {
+    error.value = e.message || '阶梯保存失败'
   }
 }
 
@@ -513,6 +568,19 @@ function fmtClock(v) {
   color: #b23a3d;
   font-size: 10px;
   white-space: nowrap;
+}
+
+.ms-admin {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.ms-admin__title {
+  margin-bottom: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-1);
 }
 
 .tip-ok {

@@ -152,6 +152,10 @@ export const pollCsMessages = (afterId) =>
 export const getInviteSummary = () => http.get('/invite/summary')
 export const getInviteRelations = (params) => http.get('/invite/relations', { params })
 export const getInviteRewards = (params) => http.get('/invite/rewards', { params })
+// 阶梯奖励进度与邀请排行榜
+export const getInviteMilestones = () => http.get('/invite/milestones', { silent: true })
+export const getInviteRanking = (limit = 10) =>
+  http.get('/invite/ranking', { params: { limit }, silent: true })
 // 补绑失败要在页面上就地说明原因，silent 避免与内联提示重复
 export const bindInviteCode = (code) => http.post('/invite/bind', { code }, { silent: true })
 // 注册页实时校验邀请码（公开接口，不返回邀请人敏感信息）

@@ -85,6 +85,39 @@
         </div>
       </div>
 
+      <!-- 阶梯奖励进度 -->
+      <div v-if="milestones.length" class="card mt-12">
+        <div class="card__title">
+          <span>邀请阶梯</span>
+          <small>达标自动发放至钱包</small>
+        </div>
+        <div v-for="m in milestones" :key="m.id" class="inv-ms">
+          <div class="row row--between">
+            <span class="text-strong">{{ m.name }}</span>
+            <span class="tag" :class="m.granted ? 'tag--success' : (m.achieved ? 'tag--warn' : 'tag--plain')">
+              {{ m.granted ? '已到账' : (m.achieved ? '待发放' : '未解锁') }}
+            </span>
+          </div>
+          <div class="text-aux mt-4">有效邀请 {{ m.currentCount }} / {{ m.threshold }} 人 · 奖励 ¥{{ yuan(m.reward) }}</div>
+          <div class="inv-ms__bar">
+            <i :style="{ width: Math.min(100, Math.round((m.currentCount || 0) / m.threshold * 100)) + '%' }" />
+          </div>
+        </div>
+      </div>
+
+      <!-- 邀请排行榜 -->
+      <div v-if="ranking.length" class="card mt-12">
+        <div class="card__title">
+          <span>邀请排行</span>
+          <small>按有效邀请人数</small>
+        </div>
+        <div v-for="r in ranking" :key="r.userId" class="inv-rank" :class="{ 'inv-rank--me': r.me }">
+          <span class="inv-rank__no num">{{ r.rank }}</span>
+          <span class="inv-rank__name">{{ r.nickname }}<b v-if="r.me">（我）</b></span>
+          <span class="inv-rank__count num">{{ r.inviteCount }} 人</span>
+        </div>
+      </div>
+
       <!-- 记录 / 明细 -->
       <div class="inv-tabs" role="tablist">
         <button
@@ -196,13 +229,15 @@ import { computed, onMounted, ref } from 'vue'
 import NavBar from '../components/NavBar.vue'
 import Icon from '../components/Icon.vue'
 import EmptyState from '../components/EmptyState.vue'
-import { getInviteRelations, getInviteRewards, getInviteSummary } from '../api'
+import { getInviteMilestones, getInviteRanking, getInviteRelations, getInviteRewards, getInviteSummary } from '../api'
 import { toast } from '../api/http'
 import { fmtTime, yuan } from '../utils/format'
 
 const summary = ref({})
 const relations = ref([])
 const rewards = ref([])
+const milestones = ref([])
+const ranking = ref([])
 const state = ref('loading') // loading / ready / error
 const listState = ref('loading') // loading / ready / error
 const listError = ref('')
@@ -217,7 +252,7 @@ const progressPercent = computed(() => {
 })
 
 onMounted(async () => {
-  await Promise.all([loadSummary(), loadList()])
+  await Promise.all([loadSummary(), loadList(), loadExtras()])
 })
 
 async function loadSummary() {
@@ -250,6 +285,18 @@ async function loadList() {
     listState.value = 'error'
   } finally {
     listLoading.value = false
+  }
+}
+
+/** 阶梯进度与排行榜属于增强信息，加载失败不影响主页面 */
+async function loadExtras() {
+  try {
+    const [ms, rk] = await Promise.all([getInviteMilestones(), getInviteRanking(10)])
+    milestones.value = ms.data || []
+    ranking.value = rk.data || []
+  } catch (e) {
+    milestones.value = []
+    ranking.value = []
   }
 }
 
@@ -604,6 +651,86 @@ function tagOf(s) {
   align-items: center;
   text-align: center;
   padding: 30px 18px;
+}
+
+/* ---------------- 阶梯与排行 ---------------- */
+.inv-ms {
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+
+.inv-ms:first-of-type {
+  border-top: none;
+  padding-top: 2px;
+}
+
+.inv-ms__bar {
+  height: 5px;
+  margin-top: 8px;
+  border-radius: 3px;
+  background: var(--bg-sunken);
+  overflow: hidden;
+}
+
+.inv-ms__bar i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--brand-grad);
+  transition: width .3s ease;
+}
+
+.inv-rank {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+}
+
+.inv-rank:first-of-type {
+  border-top: none;
+}
+
+.inv-rank--me {
+  margin: 0 -6px;
+  padding: 9px 6px;
+  border-radius: 6px;
+  background: #fff7ec;
+}
+
+.inv-rank__no {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--bg-sunken);
+  font-size: 11px;
+  color: var(--t-2);
+}
+
+.inv-rank--me .inv-rank__no {
+  background: var(--brand-2);
+  color: #fff;
+}
+
+.inv-rank__name {
+  flex: 1;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--t-1);
+}
+
+.inv-rank__name b {
+  color: var(--brand-3);
+}
+
+.inv-rank__count {
+  flex: none;
+  font-size: 12px;
+  color: var(--t-2);
 }
 
 .inv-foot {
