@@ -141,7 +141,12 @@ async function main() {
     }))()`)
     check('点击后打开弹层', clicked === true && sheet?.open === true, JSON.stringify(sheet?.open))
     check('弹层标题为「其他登录方式」', sheet?.title === '其他登录方式', sheet?.title)
-    check('弹层含四种登录方式', sheet?.options?.length === 4, `实际 ${sheet?.options?.length}`)
+    const names = (sheet?.options || []).map(o => o.name)
+    check('四种基础登录方式齐全',
+      ['一键体验登录', '微信登录', 'QQ 登录', 'Apple 登录'].every(n => names.includes(n)),
+      JSON.stringify(names))
+    check('平台渠道已加载（演示授权 + ApiBot）',
+      names.includes('演示授权') && names.includes('ApiBot'), JSON.stringify(names))
     check('主推项为一键体验登录', sheet?.primary === '一键体验登录', sheet?.primary)
     check('微信、QQ 与 Apple 均标注待接入', sheet?.options?.filter(o => o.soon === '待接入').length === 3,
       JSON.stringify(sheet?.options))

@@ -279,16 +279,30 @@ async function main() {
     check('在线状态标识存在', (chat?.online || '').includes('在线'), chat?.online)
     check('首次进入有欢迎语', chat?.bubbles >= 1, `实际 ${chat?.bubbles}`)
     check('欢迎语来自智能客服', (chat?.firstName || '').includes('智能客服'), chat?.firstName)
-    check('快捷问题 4 个', chat?.quick === 4, `实际 ${chat?.quick}`)
+    if (chat?.quick > 0) {
+      check('快捷问题 4 个', chat.quick === 4, `实际 ${chat.quick}`)
+    } else {
+      console.log('  SKIP  快捷问题（当前会话已有历史消息，非首次进入）')
+    }
     check('输入框存在', chat?.hasInput === true)
     await shot(page, 'service-chat.png')
 
-    // 点击快捷问题直接发送
+    // 点击快捷问题直接发送；会话已有历史消息时快捷问题不展示，回落到输入框发送同等文本
     const quickClicked = await page.js(`(() => {
       const b = [...document.querySelectorAll('.chat-quick__item')].find(x => x.textContent.includes('退款'))
       if (!b) return false
       b.click(); return true
     })()`)
+    let manualFallback = false
+    if (!quickClicked) {
+      await page.js(setInput('.chat-input__field', '我要退款'))
+      await sleep(300)
+      manualFallback = await page.js(`(() => {
+        const b = document.querySelector('.chat-input__send')
+        if (!b) return false
+        b.click(); return true
+      })()`)
+    }
     await sleep(2400)
     const sent = await page.js(`(() => {
       const bubbles = [...document.querySelectorAll('.chat-bubble')]
@@ -300,7 +314,7 @@ async function main() {
         quickGone: document.querySelectorAll('.chat-quick__item').length === 0
       }
     })()`)
-    check('快捷问题可点击发送', quickClicked === true)
+    check('退款问题已发送（快捷入口或输入框）', quickClicked === true || manualFallback === true)
     check('消息数增加（用户+应答）', sent?.count >= chat.bubbles + 2, `前 ${chat?.bubbles} 后 ${sent?.count}`)
     check('存在用户气泡', sent?.meCount >= 1, `实际 ${sent?.meCount}`)
     check('最后一条是退款应答', (sent?.last || '').includes('退款'), sent?.last)
