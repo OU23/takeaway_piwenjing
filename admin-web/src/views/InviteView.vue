@@ -122,6 +122,7 @@
             <th>邀请人</th>
             <th>被邀请人</th>
             <th>邀请码</th>
+            <th>注册 IP</th>
             <th>绑定来源</th>
             <th>状态</th>
             <th>奖励合计（元）</th>
@@ -134,6 +135,12 @@
             <td>{{ r.inviterName }}</td>
             <td>{{ r.inviteeName }}</td>
             <td class="num">{{ r.inviteCode }}</td>
+            <td class="num muted">
+              {{ r.registerIp || '—' }}
+              <span v-if="r.registerIp && ipCounts[r.registerIp] > 1" class="risk-tag">
+                同IP×{{ ipCounts[r.registerIp] }}
+              </span>
+            </td>
             <td>{{ r.bindSource === 'MANUAL' ? '补绑' : '注册时' }}</td>
             <td><span class="tag" :class="tagOf(r.status)">{{ r.statusLabel }}</span></td>
             <td class="num">{{ money((r.inviterReward || 0) + (r.inviteeReward || 0)) }}</td>
@@ -145,7 +152,7 @@
               <span v-else class="muted">{{ r.revokeReason || '已回退' }}</span>
             </td>
           </tr>
-          <tr v-if="!relations.length"><td colspan="8" class="empty">暂无邀请关系</td></tr>
+          <tr v-if="!relations.length"><td colspan="9" class="empty">暂无邀请关系</td></tr>
         </tbody>
       </table>
     </div>
@@ -239,7 +246,7 @@
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { adminApi } from '../api/admin'
 
 const tab = ref('rules')
@@ -255,6 +262,16 @@ const relStatus = ref('ALL')
 const relKeyword = ref('')
 const rewStatus = ref('ALL')
 const rewRule = ref('ALL')
+
+/** 当前页同 IP 聚集计数：运营可一眼看出批量注册痕迹 */
+const ipCounts = computed(() => {
+  const m = {}
+  for (const r of relations.value) {
+    const ip = r.registerIp
+    if (ip) m[ip] = (m[ip] || 0) + 1
+  }
+  return m
+})
 
 const savingId = ref(null)
 const retryingId = ref(null)
@@ -485,6 +502,17 @@ function fmtClock(v) {
   width: 90px;
   height: 32px;
   padding: 0 8px;
+}
+
+.risk-tag {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: #fdecec;
+  color: #b23a3d;
+  font-size: 10px;
+  white-space: nowrap;
 }
 
 .tip-ok {
