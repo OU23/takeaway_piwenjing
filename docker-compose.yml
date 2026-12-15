@@ -32,6 +32,8 @@ services:
       - ./backend/src/main/resources/db/migration-invite.sql:/docker-entrypoint-initdb.d/11-migration-invite.sql:ro
       # 第三方账号绑定（SRS 9.1）：OAuth 登录，脚本幂等
       - ./backend/src/main/resources/db/migration-oauth.sql:/docker-entrypoint-initdb.d/12-migration-oauth.sql:ro
+      # 邀请风控：注册 IP 留痕，脚本幂等
+      - ./backend/src/main/resources/db/migration-invite-risk.sql:/docker-entrypoint-initdb.d/13-migration-invite-risk.sql:ro
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p$$MYSQL_ROOT_PASSWORD"]
       interval: 5s

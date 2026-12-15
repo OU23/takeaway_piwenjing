@@ -338,7 +338,7 @@ public class InviteService {
      * <p>自邀请在这里会返回「邀请码无效…」——bind 内部统一拦截，不单独暴露原因，
      * 避免被用来探测某个码属于谁。
      */
-    public Map<String, Object> bindManually(long userId, String rawCode) {
+    public Map<String, Object> bindManually(long userId, String rawCode, String registerIp) {
         if (relationMapper.selectCount(Wrappers.<InviteRelation>lambdaQuery()
                 .eq(InviteRelation::getInviteeId, userId)) > 0) {
             throw new BizException(10001, "已绑定过邀请关系，不能重复绑定");
@@ -358,7 +358,7 @@ public class InviteService {
             throw new BizException(10001, "已有完成订单，无法补绑邀请码");
         }
 
-        InviteRelation rel = txService.bind(userId, rawCode, "MANUAL");
+        InviteRelation rel = txService.bind(userId, rawCode, "MANUAL", registerIp);
         if (rel == null) {
             throw new BizException(10001, "邀请码无效、已绑定过或不能邀请自己");
         }
@@ -379,13 +379,13 @@ public class InviteService {
      * 即使外面 catch 住，提交时仍会抛 UnexpectedRollbackException，注册反而失败。
      * 放到 afterCommit 后，绑定与发奖各自独立事务，注册无论如何都不受影响。
      */
-    public void afterRegister(long userId, String inviteCode) {
+    public void afterRegister(long userId, String inviteCode, String registerIp) {
         if (inviteCode == null || inviteCode.isBlank()) {
             return;
         }
         Runnable task = () -> {
             try {
-                InviteRelation rel = txService.bind(userId, inviteCode, "REGISTER");
+                InviteRelation rel = txService.bind(userId, inviteCode, "REGISTER", registerIp);
                 if (rel != null) {
                     txService.grantForRelation(rel.getId(), InviteTxService.RULE_REGISTER);
                 }

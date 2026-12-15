@@ -68,7 +68,7 @@ public class AuthService {
      */
     @Transactional
     public AuthVO register(String username, String email, String phone, String code, String password,
-                           String inviteCode) {
+                           String inviteCode, String registerIp) {
         String name = username == null ? "" : username.trim();
         String mail = email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
         String tel = phone == null ? "" : phone.trim();
@@ -120,7 +120,7 @@ public class AuthService {
         }
         log.info("[注册] 新用户 id={} username={} phone={}", u.getId(), name, maskPhone(tel));
         // 邀请绑定与发奖：注册事务提交后执行；失败只记日志，绝不影响注册结果
-        inviteService.afterRegister(u.getId(), inviteCode);
+        inviteService.afterRegister(u.getId(), inviteCode, registerIp);
         return tokenFor(u);
     }
 

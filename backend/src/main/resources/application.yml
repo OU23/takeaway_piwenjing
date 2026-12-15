@@ -57,6 +57,15 @@ xingguang:
     # 演示身份开关（SRS 9.3 / 审查报告 S3）：允许未携带令牌回落演示账号（C 端演示用户 /
     # 超管 / 骑手），仅限本地开发与 e2e；生产环境必须为 false（启动自检会告警）。
     demo-identity-enabled: ${XG_DEMO_IDENTITY:true}
+  # 邀请风控（最小版）：同 IP 注册限频
+  security:
+    # 同一 IP 在窗口内最多允许注册次数
+    register-ip-limit: ${XG_REGISTER_IP_LIMIT:5}
+    # 滑动窗口分钟数
+    register-ip-window-minutes: ${XG_REGISTER_IP_WINDOW_MINUTES:60}
+    # 本地开发绕过（127.0.0.1 / ::1）；生产必须为 false
+    register-ip-local-bypass: ${XG_REGISTER_IP_LOCAL_BYPASS:true}
+
   # 第三方登录（OAuth2 授权码）：apibot 参数全部走环境变量，缺项时该 provider 自动不可用；
   # mock 为本地联调内置 provider，不依赖外部网络。
   oauth:

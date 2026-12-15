@@ -171,6 +171,7 @@ public class AdminInviteService {
             row.put("inviteeId", r.getInviteeId());
             row.put("inviteeName", invitee == null ? "已注销" : invitee.getNickname());
             row.put("inviteCode", r.getInviteCode());
+            row.put("registerIp", r.getRegisterIp() == null ? "" : r.getRegisterIp());
             row.put("bindSource", r.getBindSource());
             row.put("status", r.getStatus());
             row.put("statusLabel", InviteService.statusLabel(r.getStatus()));

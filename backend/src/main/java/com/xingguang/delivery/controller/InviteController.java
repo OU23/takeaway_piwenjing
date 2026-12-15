@@ -3,12 +3,14 @@ package com.xingguang.delivery.controller;
 import com.xingguang.delivery.common.PageResult;
 import com.xingguang.delivery.common.Result;
 import com.xingguang.delivery.service.InviteService;
+import com.xingguang.delivery.service.RegisterIpLimiter;
 import com.xingguang.delivery.support.CurrentUser;
 import com.xingguang.delivery.vo.InviteRelationVO;
 import com.xingguang.delivery.vo.InviteRewardVO;
 import com.xingguang.delivery.vo.InviteSummaryVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -60,10 +62,12 @@ public class InviteController {
 
     @Operation(summary = "补绑邀请码", description = "注册时未填时使用；限注册 7 天内、无完成订单、仅一次")
     @PostMapping("/bind")
-    public Result<Map<String, Object>> bind(@RequestBody Map<String, Object> body) {
+    public Result<Map<String, Object>> bind(@RequestBody Map<String, Object> body,
+                                            HttpServletRequest request) {
         long uid = currentUser.requireUserId();
         Object code = body.get("code");
-        return Result.ok(inviteService.bindManually(uid, code == null ? null : String.valueOf(code)));
+        return Result.ok(inviteService.bindManually(uid,
+                code == null ? null : String.valueOf(code), RegisterIpLimiter.from(request)));
     }
 
     @Operation(summary = "校验邀请码", description = "公开接口：注册页实时提示，不返回邀请人敏感信息")

@@ -583,6 +583,7 @@ CREATE TABLE invite_relation (
     inviter_id    BIGINT       NOT NULL COMMENT '邀请人 app_user.id',
     invitee_id    BIGINT       NOT NULL COMMENT '被邀请人 app_user.id',
     invite_code   VARCHAR(12)  NOT NULL COMMENT '使用的邀请码快照',
+    register_ip   VARCHAR(64)           COMMENT '注册来源 IP（风控留痕，后台可见）',
     bind_source   VARCHAR(16)  NOT NULL DEFAULT 'REGISTER' COMMENT 'REGISTER 注册时绑定 / MANUAL 注册后补绑',
     status        VARCHAR(16)  NOT NULL DEFAULT 'BOUND' COMMENT 'BOUND 已绑定 / REWARDED 已发奖 / REVOKED 已回退 / INVALID 无效',
     reward_at     DATETIME              COMMENT '奖励发放完成时间',

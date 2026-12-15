@@ -26,6 +26,9 @@ public class InviteRelation {
     /** 使用的邀请码快照：码后续作废也不影响历史可追溯 */
     private String inviteCode;
 
+    /** 注册来源 IP（风控留痕，后台可见） */
+    private String registerIp;
+
     /** REGISTER 注册时绑定 / MANUAL 注册后补绑 */
     private String bindSource;
 

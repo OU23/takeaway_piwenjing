@@ -68,7 +68,7 @@ public class InviteTxService {
      * @return 新建的关系；未绑定返回 null
      */
     @Transactional(rollbackFor = Exception.class)
-    public InviteRelation bind(long inviteeId, String rawCode, String source) {
+    public InviteRelation bind(long inviteeId, String rawCode, String source, String registerIp) {
         String code = rawCode == null ? "" : rawCode.trim().toUpperCase(Locale.ROOT);
         if (code.isEmpty()) {
             return null;
@@ -93,6 +93,7 @@ public class InviteTxService {
         rel.setInviteeId(inviteeId);
         rel.setInviteCode(code);
         rel.setBindSource(source);
+        rel.setRegisterIp(registerIp);
         rel.setStatus("BOUND");
         try {
             relationMapper.insert(rel);
