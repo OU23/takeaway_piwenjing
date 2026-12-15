@@ -269,8 +269,10 @@ async function main() {
       title: document.querySelector('.page-head h2')?.textContent?.trim(),
       statCount: document.querySelectorAll('.stat').length,
       tabCount: document.querySelectorAll('.tab').length,
-      ruleRows: document.querySelectorAll('.tbl tbody tr').length,
-      ruleKeys: [...document.querySelectorAll('.tbl tbody tr td:first-child')].map(x => x.textContent.trim()),
+      // 规则页现在还有阶梯配置表，按第一个表格统计，避免把阶梯行算进来
+      ruleRows: document.querySelectorAll('.tbl')[0]?.querySelectorAll('tbody tr').length || 0,
+      ruleKeys: [...(document.querySelectorAll('.tbl')[0]?.querySelectorAll('tbody tr td:first-child') || [])]
+        .map(x => x.textContent.trim()),
       hasMoneyCol: document.body.innerText.includes('发放总额'),
       hasRevokeCol: document.body.innerText.includes('已扣回')
     }))()`)
