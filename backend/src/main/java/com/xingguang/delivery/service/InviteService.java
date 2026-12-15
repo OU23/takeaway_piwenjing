@@ -64,11 +64,12 @@ public class InviteService {
     private final AppUserMapper userMapper;
     private final OrdersMapper ordersMapper;
     private final InviteTxService txService;
+    private final MilestoneService milestoneService;
 
     public InviteService(InviteCodeMapper codeMapper, InviteRelationMapper relationMapper,
                          InviteRewardMapper rewardMapper, InviteRuleMapper ruleMapper,
                          AppUserMapper userMapper, OrdersMapper ordersMapper,
-                         InviteTxService txService) {
+                         InviteTxService txService, MilestoneService milestoneService) {
         this.codeMapper = codeMapper;
         this.relationMapper = relationMapper;
         this.rewardMapper = rewardMapper;
@@ -76,6 +77,7 @@ public class InviteService {
         this.userMapper = userMapper;
         this.ordersMapper = ordersMapper;
         this.txService = txService;
+        this.milestoneService = milestoneService;
     }
 
     /* ------------------------------ 邀请码 ------------------------------ */
@@ -363,6 +365,7 @@ public class InviteService {
             throw new BizException(10001, "邀请码无效、已绑定过或不能邀请自己");
         }
         txService.grantForRelation(rel.getId(), InviteTxService.RULE_REGISTER);
+        milestoneService.checkAndGrant(rel.getInviterId());
 
         Map<String, Object> r = new LinkedHashMap<>();
         r.put("relationId", rel.getId());
@@ -388,6 +391,8 @@ public class InviteService {
                 InviteRelation rel = txService.bind(userId, inviteCode, "REGISTER", registerIp);
                 if (rel != null) {
                     txService.grantForRelation(rel.getId(), InviteTxService.RULE_REGISTER);
+                    // 阶梯奖励：新绑定可能让邀请人跨过门槛
+                    milestoneService.checkAndGrant(rel.getInviterId());
                 }
             } catch (Exception e) {
                 log.warn("[邀请] 注册绑定失败 userId={} code={} err={}", userId, inviteCode, e.getMessage());

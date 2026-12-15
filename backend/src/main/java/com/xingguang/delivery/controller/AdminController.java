@@ -7,11 +7,13 @@ import com.xingguang.delivery.entity.*;
 import com.xingguang.delivery.service.AdminCsService;
 import com.xingguang.delivery.service.AdminInviteService;
 import com.xingguang.delivery.service.AdminService;
+import com.xingguang.delivery.service.MilestoneService;
 import com.xingguang.delivery.support.CurrentAdmin;
 import com.xingguang.delivery.support.TokenCodec;
 import com.xingguang.delivery.vo.AdminUserVO;
 import com.xingguang.delivery.vo.CsConversationVO;
 import com.xingguang.delivery.vo.CsMessageVO;
+import com.xingguang.delivery.vo.InviteMilestoneVO;
 import com.xingguang.delivery.vo.InviteRewardVO;
 import com.xingguang.delivery.vo.InviteRuleVO;
 import com.xingguang.delivery.vo.OrderVO;
@@ -37,6 +39,7 @@ public class AdminController {
     private final AdminService adminService;
     private final AdminCsService adminCsService;
     private final AdminInviteService adminInviteService;
+    private final MilestoneService milestoneService;
     private final CurrentAdmin currentAdmin;
 
     @org.springframework.beans.factory.annotation.Value("${xingguang.auth.secret:xg-dev-secret-change-me-in-production}")
@@ -46,10 +49,12 @@ public class AdminController {
     private long tokenTtlHours;
 
     public AdminController(AdminService adminService, AdminCsService adminCsService,
-                           AdminInviteService adminInviteService, CurrentAdmin currentAdmin) {
+                           AdminInviteService adminInviteService, MilestoneService milestoneService,
+                           CurrentAdmin currentAdmin) {
         this.adminService = adminService;
         this.adminCsService = adminCsService;
         this.adminInviteService = adminInviteService;
+        this.milestoneService = milestoneService;
         this.currentAdmin = currentAdmin;
     }
 
@@ -266,5 +271,18 @@ public class AdminController {
     @GetMapping("/invite/stats")
     public Result<Map<String, Object>> inviteStats() {
         return Result.ok(adminInviteService.stats());
+    }
+
+    @Operation(summary = "邀请阶梯配置", description = "门槛、奖励金额与启用状态")
+    @GetMapping("/invite/milestones")
+    public Result<java.util.List<InviteMilestoneVO>> inviteMilestones() {
+        return Result.ok(milestoneService.adminList());
+    }
+
+    @Operation(summary = "更新邀请阶梯", description = "改后只影响后续达标检查，历史发放不回溯")
+    @PutMapping("/invite/milestones/{id}")
+    public Result<InviteMilestoneVO> updateInviteMilestone(@PathVariable Long id,
+                                                           @RequestBody Map<String, Object> body) {
+        return Result.ok(milestoneService.adminUpdate(id, body));
     }
 }

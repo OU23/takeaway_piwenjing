@@ -3,8 +3,11 @@ package com.xingguang.delivery.controller;
 import com.xingguang.delivery.common.PageResult;
 import com.xingguang.delivery.common.Result;
 import com.xingguang.delivery.service.InviteService;
+import com.xingguang.delivery.service.MilestoneService;
 import com.xingguang.delivery.service.RegisterIpLimiter;
 import com.xingguang.delivery.support.CurrentUser;
+import com.xingguang.delivery.vo.InviteMilestoneVO;
+import com.xingguang.delivery.vo.InviteRankingVO;
 import com.xingguang.delivery.vo.InviteRelationVO;
 import com.xingguang.delivery.vo.InviteRewardVO;
 import com.xingguang.delivery.vo.InviteSummaryVO;
@@ -33,10 +36,13 @@ import java.util.Map;
 public class InviteController {
 
     private final InviteService inviteService;
+    private final MilestoneService milestoneService;
     private final CurrentUser currentUser;
 
-    public InviteController(InviteService inviteService, CurrentUser currentUser) {
+    public InviteController(InviteService inviteService, MilestoneService milestoneService,
+                            CurrentUser currentUser) {
         this.inviteService = inviteService;
+        this.milestoneService = milestoneService;
         this.currentUser = currentUser;
     }
 
@@ -74,5 +80,18 @@ public class InviteController {
     @GetMapping("/validate")
     public Result<Map<String, Object>> validate(@RequestParam String code) {
         return Result.ok(inviteService.validateCode(code));
+    }
+
+    @Operation(summary = "阶梯奖励进度", description = "各阶梯的门槛、达成与到账状态")
+    @GetMapping("/milestones")
+    public Result<List<InviteMilestoneVO>> milestones() {
+        return Result.ok(milestoneService.progress(currentUser.requireUserId()));
+    }
+
+    @Operation(summary = "邀请排行榜", description = "按有效邀请人数倒序，昵称脱敏，标记当前用户")
+    @GetMapping("/ranking")
+    public Result<List<InviteRankingVO>> ranking(@RequestParam(required = false) Integer limit) {
+        return Result.ok(milestoneService.ranking(currentUser.requireUserId(),
+                limit == null ? 10 : limit));
     }
 }

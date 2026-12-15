@@ -654,3 +654,36 @@ CREATE TABLE user_oauth (
     UNIQUE KEY uk_user_provider (user_id, provider),
     KEY idx_user (user_id)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT ='第三方账号绑定';
+
+-- ---------------------------------------------------------------------
+-- 邀请阶梯奖励（SRS 4.6 增强）：达到邀请人数门槛时额外奖励邀请人
+-- ---------------------------------------------------------------------
+DROP TABLE IF EXISTS invite_milestone;
+CREATE TABLE invite_milestone (
+    id          BIGINT       NOT NULL,
+    threshold   INT          NOT NULL COMMENT '邀请人数门槛',
+    name        VARCHAR(64)  NOT NULL COMMENT '如 邀请 3 人',
+    reward      INT          NOT NULL COMMENT '达标奖励（分，仅邀请人）',
+    enabled     TINYINT      NOT NULL DEFAULT 1,
+    created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_threshold (threshold)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT ='邀请阶梯配置';
+
+DROP TABLE IF EXISTS invite_milestone_grant;
+CREATE TABLE invite_milestone_grant (
+    id            BIGINT       NOT NULL,
+    user_id       BIGINT       NOT NULL COMMENT '达标邀请人',
+    milestone_id  BIGINT       NOT NULL,
+    threshold     INT          NOT NULL COMMENT '达标时的门槛快照',
+    amount        INT          NOT NULL COMMENT '发放金额（分）',
+    status        VARCHAR(16)  NOT NULL DEFAULT 'GRANTED' COMMENT 'GRANTED / REVOKED',
+    granted_at    DATETIME,
+    revoked_at    DATETIME,
+    revoke_reason VARCHAR(128),
+    created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_user_milestone (user_id, milestone_id),
+    KEY idx_user (user_id)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT ='邀请阶梯发放记录';

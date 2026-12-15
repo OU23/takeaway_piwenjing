@@ -47,16 +47,19 @@ public class InviteTxService {
     private final InviteRewardMapper rewardMapper;
     private final OrdersMapper ordersMapper;
     private final InviteRewardService rewardService;
+    private final MilestoneService milestoneService;
 
     public InviteTxService(InviteCodeMapper codeMapper, InviteRelationMapper relationMapper,
                            InviteRuleMapper ruleMapper, InviteRewardMapper rewardMapper,
-                           OrdersMapper ordersMapper, InviteRewardService rewardService) {
+                           OrdersMapper ordersMapper, InviteRewardService rewardService,
+                           MilestoneService milestoneService) {
         this.codeMapper = codeMapper;
         this.relationMapper = relationMapper;
         this.ruleMapper = ruleMapper;
         this.rewardMapper = rewardMapper;
         this.ordersMapper = ordersMapper;
         this.rewardService = rewardService;
+        this.milestoneService = milestoneService;
     }
 
     /**
@@ -187,6 +190,8 @@ public class InviteTxService {
         rel.setRevokeAt(LocalDateTime.now());
         rel.setRevokeReason(reason);
         relationMapper.updateById(rel);
+        // 回退后重算阶梯：不再达标的阶梯奖励也要扣回，防止刷够人数再回退
+        milestoneService.revokeIfBelow(rel.getInviterId());
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("alreadyRevoked", false);
