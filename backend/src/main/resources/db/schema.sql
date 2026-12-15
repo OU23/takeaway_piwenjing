@@ -1,10 +1,11 @@
 -- =====================================================================
 -- 数创星光外卖 · 原型数据库结构（单端下单链路）
 -- 金额一律以「分」为单位存整数（SRS 9.7）
+--
+-- 注意：本脚本作用于「当前连接的数据库」，不硬编码库名。
+-- 执行方式：mysql -uroot -p <db_name> < schema.sql
+-- docker-compose 初始化时 MySQL 会自动 USE MYSQL_DATABASE 指定的库。
 -- =====================================================================
-CREATE DATABASE IF NOT EXISTS xingguang_delivery
-    DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;
-USE xingguang_delivery;
 
 -- ---------------------------------------------------------------------
 -- 商家

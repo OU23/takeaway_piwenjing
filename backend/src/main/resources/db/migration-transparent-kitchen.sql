@@ -4,9 +4,8 @@
 --   2) quality_review  顾客对菜品/门店的品质评价
 --   3) quality_task    系统汇总差评自动生成的改进任务单
 --   4) shop_trace 扩展：批次号 / 检测结果 / 检测日期 / 证明编号
--- 可重复执行：建表用 IF NOT EXISTS，加列前先查 information_schema
+-- 可重复执行：建表用 IF NOT EXISTS，加列前先查 information_schema；作用于当前连接的数据库
 -- =====================================================================
-USE xingguang_delivery;
 
 -- ---------------------------- 后厨直播 ----------------------------
 CREATE TABLE IF NOT EXISTS kitchen_live (
