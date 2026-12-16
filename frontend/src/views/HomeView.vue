@@ -34,7 +34,8 @@
     <div class="page-body">
       <!-- 轮播 -->
       <div v-if="!ready" class="skeleton" style="height: 96px; border-radius: 10px" />
-      <template v-else>
+      <!-- 接口失败时不要留一个空白轮播壳：没有数据就不渲染 -->
+      <template v-else-if="(home.banners || []).length">
         <div ref="bannersEl" class="banners" @scroll="onBannerScroll">
           <div
             v-for="(b, i) in home.banners"
@@ -59,8 +60,14 @@
         </div>
       </template>
 
-      <!-- 金刚区 -->
-      <div class="card mt-12">
+      <!-- 接口失败时给出可见错误态，避免页面看起来像“菜单丢了” -->
+      <div v-if="ready && loadError" class="home-fetch-error" role="alert">
+        <span>数据加载失败，部分内容可能不是最新</span>
+        <button type="button" @click="reload">重试</button>
+      </div>
+
+      <!-- 金刚区：接口失败时 home.categories 为空，空卡片会变成一块莫名其妙的白条 -->
+      <div v-if="(home.categories || []).length" class="card mt-12 home-categories">
         <div class="grid">
           <div v-for="c in home.categories" :key="c.id" class="grid__item" @click="onCategory(c)">
             <div class="grid__icon" :class="'grid__icon--' + c.icon">
@@ -195,6 +202,8 @@ const channel = ref('all')
 const home = ref({})
 const shops = ref([])
 const ready = ref(false)
+/** 首页聚合接口是否失败：决定错误提示与空态文案，不再让失败静默变成空数据 */
+const loadError = ref(false)
 const sorting = ref(false)
 const sort = ref('recommend')
 /** 每家店的热销商品（富卡片底部横滑用），key = shopId */
@@ -228,13 +237,16 @@ const visibleShops = computed(() => {
 
 /** 空态文案：按频道给出更准确的提示 */
 const emptyText = computed(() => {
+  if (loadError.value) {
+    return { title: '数据加载失败', desc: '接口未连通或稍后再试' }
+  }
   if (channel.value === 'dinein') {
     return { title: '暂无品质堂食门店', desc: '评分 4.8 以上且支持到店自取的门店会显示在这里' }
   }
   if (channel.value === 'stirfry') {
     return { title: '暂无热菜现炒门店', desc: '主营现炒、干锅类菜品的门店会显示在这里' }
   }
-  return { title: '附近暂无门店', desc: '接口未连通或稍后再试' }
+  return { title: '附近暂无门店', desc: '附近暂时没有符合条件的门店' }
 })
 
 function switchChannel(key) {
@@ -282,15 +294,39 @@ function catIcon(icon) {
 
 /** 拉取首页聚合数据；silent=true 时不闪骨架（下拉刷新场景） */
 async function fetchHome(silent = false) {
-  if (!silent) ready.value = false
-  try {
-    const [h, s] = await Promise.all([getHome(), listShops({ sort: sort.value })])
-    home.value = h.data || {}
-    shops.value = s.data || []
-    await loadDishes(shops.value)
-  } finally {
-    ready.value = true
+  if (!silent) {
+    ready.value = false
+    loadError.value = false
   }
+
+  /*
+   * 两个接口独立结算：过去用 Promise.all，任一失败就把整页数据一起丢掉，
+   * 且 finally 仍把 ready 置为 true，结果就是「空白轮播 + 附近 0 家」。
+   * 现在即使一个接口失败，另一个接口的数据仍正常展示；失败时保留旧数据，
+   * 并给出可见错误态与重试入口。
+   */
+  const [h, s] = await Promise.allSettled([
+    getHome(),
+    listShops({ sort: sort.value })
+  ])
+
+  let failed = false
+  if (h.status === 'fulfilled') {
+    home.value = h.value.data || {}
+  } else {
+    failed = true
+    if (!silent) toast('首页活动数据加载失败', 'error')
+  }
+  if (s.status === 'fulfilled') {
+    shops.value = s.value.data || []
+  } else {
+    failed = true
+    if (!silent) toast('门店列表加载失败', 'error')
+  }
+  loadError.value = failed
+
+  await loadDishes(shops.value)
+  ready.value = true
 }
 
 onMounted(() => {
@@ -304,7 +340,11 @@ async function onPullRefresh() {
 
 async function reload() {
   await fetchHome()
-  if (!shops.value.length) toast('仍未获取到门店，请确认后端 8090 已启动', 'info')
+  if (loadError.value) {
+    toast('仍未获取到数据，请确认后端 8090 已启动', 'error')
+  } else if (!shops.value.length) {
+    toast('暂无符合条件的门店', 'info')
+  }
 }
 
 async function switchSort(key) {
@@ -315,6 +355,10 @@ async function switchSort(key) {
     const s = await listShops({ sort: key })
     shops.value = s.data || []
     await loadDishes(shops.value)
+  } catch (e) {
+    // 排序切换失败时保留当前列表，不要让用户看到「空列表」误以为门店消失
+    loadError.value = true
+    toast(e.message || '门店排序加载失败', 'error')
   } finally {
     sorting.value = false
   }
@@ -492,6 +536,31 @@ function onCategory(c) {
 .page-body {
   padding: 0 var(--sp-page) 16px;
   margin-top: -4px;
+}
+
+/* 数据加载失败提示：明确告诉用户是接口问题，不是门店真的没有了 */
+.home-fetch-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: var(--r-card, 10px);
+  background: rgba(229, 72, 77, .08);
+  border: 1px solid rgba(229, 72, 77, .22);
+  color: var(--c-error);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.home-fetch-error button {
+  flex-shrink: 0;
+  padding: 4px 10px;
+  border-radius: var(--r-btn, 6px);
+  border: 1px solid var(--c-error);
+  color: var(--c-error);
+  font-size: 12px;
 }
 
 /* ---------------- 轮播 ---------------- */
