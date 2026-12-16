@@ -56,6 +56,8 @@ async function main() {
     let n = 0; const pending = new Map()
     let failApi = true
     let hangApi = false
+    let failFirstBatch = false
+    let failCount = 0
 
     const errorBody = Buffer.from(JSON.stringify({ code: 500, message: '模拟接口失败' })).toString('base64')
     ws.onmessage = e => {
@@ -63,7 +65,8 @@ async function main() {
       if (m.method === 'Fetch.requestPaused') {
         // 挂起模式：故意不响应，模拟请求卡住
         if (hangApi) return
-        const params = failApi
+        const shouldFail = failFirstBatch ? (++failCount <= 2) : failApi
+        const params = shouldFail
           ? { requestId: m.params.requestId, responseCode: 503,
               responseHeaders: [{ name: 'Content-Type', value: 'application/json; charset=utf-8' }],
               body: errorBody }
@@ -90,6 +93,7 @@ async function main() {
         banners:document.querySelectorAll('.banners .banner').length,
         bannerShell:document.querySelectorAll('.banners').length,
         categoryCards:document.querySelectorAll('.home-categories').length,
+        shopCards:document.querySelectorAll('.rc').length,
         errorBanner:document.querySelectorAll('.home-fetch-error').length,
         errorText:document.querySelector('.home-fetch-error')?.innerText.trim() || '',
         emptyTitle:emptyTitle?emptyTitle.textContent.trim():'',
@@ -140,10 +144,20 @@ async function main() {
       fs.writeFileSync('D:/外卖/docs/screenshots/home-load-recovered.png', Buffer.from(shot2.result.data, 'base64'))
     }
 
-    // 第三种场景：请求一直挂起，页面必须在超时后退出骨架态并给出重试入口
+    // 第三种场景：首轮失败、自动重试成功，用户不应看到错误条
+    failFirstBatch = true
+    failCount = 0
+    await send('Page.reload', { ignoreCache: true })
+    await sleep(4500)
+    const auto = await snapshot()
+    check('首轮失败自动重试后无错误条', auto.errorBanner === 0, String(auto.errorBanner))
+    check('首轮失败自动重试后店铺恢复', auto.shopCards > 0, JSON.stringify(auto))
+
+    // 第四种场景：请求一直挂起，页面必须在两次超时后退出骨架态并给出重试入口
+    failFirstBatch = false
     hangApi = true
     await send('Page.reload', { ignoreCache: true })
-    await sleep(10000)
+    await sleep(19000)
     const hung = await snapshot()
     check('请求挂起时不会永远停在骨架态', hung.ready === true, JSON.stringify(hung))
     check('请求挂起时显示可重试错误态', hung.errorBanner === 1, String(hung.errorBanner))

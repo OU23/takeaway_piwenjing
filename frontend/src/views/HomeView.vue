@@ -293,6 +293,8 @@ function catIcon(icon) {
 }
 
 const HOME_LOAD_TIMEOUT_MS = 8000
+/** 偶发网络抖动时自动重试一次，用户不必手动点「重试」 */
+const HOME_AUTO_RETRY_DELAY_MS = 800
 
 /** 单个请求超时后按 rejected 结算，避免一个挂起请求让整页永远停在骨架态 */
 function settleWithTimeout(promise, label) {
@@ -309,17 +311,19 @@ function settleWithTimeout(promise, label) {
 }
 
 /** 拉取首页聚合数据；silent=true 时不闪骨架（下拉刷新场景） */
-async function fetchHome(silent = false) {
+async function fetchHome(silent = false, attempt = 0) {
+  const finalAttempt = attempt >= 1
   if (!silent) {
     ready.value = false
     loadError.value = false
   }
+  let retrying = false
 
   /*
-   * 两个接口独立结算 + 各自超时：
-   * 过去用 Promise.all，任一失败就把整页数据一起丢掉；
-   * 改成 allSettled 后如果请求一直不返回，页面又会永远停在骨架块。
-   * 现在无论成功、失败还是挂起，都会在超时后进入 ready 并显示可重试的错误态。
+   * 两个接口独立结算 + 各自超时 + 自动重试一次：
+   * - 任一失败不再丢掉另一接口的数据；
+   * - 请求挂起不会让页面永远停在骨架块；
+   * - 偶发抖动自动重试，只有重试仍失败才显示错误态。
    */
   try {
     const [h, s] = await Promise.all([
@@ -332,22 +336,32 @@ async function fetchHome(silent = false) {
       home.value = h.value.data || {}
     } else {
       failed = true
-      if (!silent) toast(h.reason?.message || '首页活动数据加载失败', 'error')
+      if (!silent && finalAttempt) toast(h.reason?.message || '首页活动数据加载失败', 'error')
     }
     if (s.status === 'fulfilled') {
       shops.value = s.value.data || []
     } else {
       failed = true
-      if (!silent) toast(s.reason?.message || '门店列表加载失败', 'error')
+      if (!silent && finalAttempt) toast(s.reason?.message || '门店列表加载失败', 'error')
+    }
+
+    if (failed && !finalAttempt) {
+      retrying = true
+      await new Promise(r => setTimeout(r, HOME_AUTO_RETRY_DELAY_MS))
+      return fetchHome(silent, attempt + 1)
     }
     loadError.value = failed
-
     await loadDishes(shops.value)
   } catch (e) {
+    if (!finalAttempt) {
+      retrying = true
+      await new Promise(r => setTimeout(r, HOME_AUTO_RETRY_DELAY_MS))
+      return fetchHome(silent, attempt + 1)
+    }
     loadError.value = true
     if (!silent) toast(e.message || '首页加载失败', 'error')
   } finally {
-    ready.value = true
+    if (!retrying) ready.value = true
   }
 }
 
