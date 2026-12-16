@@ -292,6 +292,22 @@ function catIcon(icon) {
   return CAT_ICON[icon] || 'store'
 }
 
+const HOME_LOAD_TIMEOUT_MS = 8000
+
+/** 单个请求超时后按 rejected 结算，避免一个挂起请求让整页永远停在骨架态 */
+function settleWithTimeout(promise, label) {
+  let timer
+  const timed = new Promise((resolve) => {
+    timer = setTimeout(() => {
+      resolve({ status: 'rejected', reason: new Error(`${label}加载超时`) })
+    }, HOME_LOAD_TIMEOUT_MS)
+  })
+  return Promise.race([
+    promise.then(value => ({ status: 'fulfilled', value }), reason => ({ status: 'rejected', reason })),
+    timed
+  ]).finally(() => clearTimeout(timer))
+}
+
 /** 拉取首页聚合数据；silent=true 时不闪骨架（下拉刷新场景） */
 async function fetchHome(silent = false) {
   if (!silent) {
@@ -300,33 +316,39 @@ async function fetchHome(silent = false) {
   }
 
   /*
-   * 两个接口独立结算：过去用 Promise.all，任一失败就把整页数据一起丢掉，
-   * 且 finally 仍把 ready 置为 true，结果就是「空白轮播 + 附近 0 家」。
-   * 现在即使一个接口失败，另一个接口的数据仍正常展示；失败时保留旧数据，
-   * 并给出可见错误态与重试入口。
+   * 两个接口独立结算 + 各自超时：
+   * 过去用 Promise.all，任一失败就把整页数据一起丢掉；
+   * 改成 allSettled 后如果请求一直不返回，页面又会永远停在骨架块。
+   * 现在无论成功、失败还是挂起，都会在超时后进入 ready 并显示可重试的错误态。
    */
-  const [h, s] = await Promise.allSettled([
-    getHome(),
-    listShops({ sort: sort.value })
-  ])
+  try {
+    const [h, s] = await Promise.all([
+      settleWithTimeout(getHome(), '首页活动数据'),
+      settleWithTimeout(listShops({ sort: sort.value }), '门店列表')
+    ])
 
-  let failed = false
-  if (h.status === 'fulfilled') {
-    home.value = h.value.data || {}
-  } else {
-    failed = true
-    if (!silent) toast('首页活动数据加载失败', 'error')
-  }
-  if (s.status === 'fulfilled') {
-    shops.value = s.value.data || []
-  } else {
-    failed = true
-    if (!silent) toast('门店列表加载失败', 'error')
-  }
-  loadError.value = failed
+    let failed = false
+    if (h.status === 'fulfilled') {
+      home.value = h.value.data || {}
+    } else {
+      failed = true
+      if (!silent) toast(h.reason?.message || '首页活动数据加载失败', 'error')
+    }
+    if (s.status === 'fulfilled') {
+      shops.value = s.value.data || []
+    } else {
+      failed = true
+      if (!silent) toast(s.reason?.message || '门店列表加载失败', 'error')
+    }
+    loadError.value = failed
 
-  await loadDishes(shops.value)
-  ready.value = true
+    await loadDishes(shops.value)
+  } catch (e) {
+    loadError.value = true
+    if (!silent) toast(e.message || '首页加载失败', 'error')
+  } finally {
+    ready.value = true
+  }
 }
 
 onMounted(() => {

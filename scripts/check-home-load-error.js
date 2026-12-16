@@ -55,11 +55,14 @@ async function main() {
     await new Promise(r => ws.onopen = r)
     let n = 0; const pending = new Map()
     let failApi = true
+    let hangApi = false
 
     const errorBody = Buffer.from(JSON.stringify({ code: 500, message: '模拟接口失败' })).toString('base64')
     ws.onmessage = e => {
       const m = JSON.parse(e.data)
       if (m.method === 'Fetch.requestPaused') {
+        // 挂起模式：故意不响应，模拟请求卡住
+        if (hangApi) return
         const params = failApi
           ? { requestId: m.params.requestId, responseCode: 503,
               responseHeaders: [{ name: 'Content-Type', value: 'application/json; charset=utf-8' }],
@@ -135,6 +138,18 @@ async function main() {
     const shot2 = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false })
     if (shot2.result && shot2.result.data) {
       fs.writeFileSync('D:/外卖/docs/screenshots/home-load-recovered.png', Buffer.from(shot2.result.data, 'base64'))
+    }
+
+    // 第三种场景：请求一直挂起，页面必须在超时后退出骨架态并给出重试入口
+    hangApi = true
+    await send('Page.reload', { ignoreCache: true })
+    await sleep(10000)
+    const hung = await snapshot()
+    check('请求挂起时不会永远停在骨架态', hung.ready === true, JSON.stringify(hung))
+    check('请求挂起时显示可重试错误态', hung.errorBanner === 1, String(hung.errorBanner))
+    const shot3 = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false })
+    if (shot3.result && shot3.result.data) {
+      fs.writeFileSync('D:/外卖/docs/screenshots/home-load-timeout.png', Buffer.from(shot3.result.data, 'base64'))
     }
     try { ws.close() } catch (e) {}
   } finally {
