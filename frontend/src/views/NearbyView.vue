@@ -31,7 +31,7 @@
 
       <!-- 接口失败时给出明确提示，不再把加载失败误报成「附近暂无门店」 -->
       <div v-if="ready && loadError" class="nearby-fetch-error" role="alert">
-        <span>门店数据加载失败，请检查服务器地址或网络</span>
+        <span>门店数据加载失败（{{ apiBase }}），请检查地址或网络</span>
         <button type="button" @click="load()">重试</button>
       </div>
 
@@ -103,6 +103,7 @@ import ShopCard from '../components/ShopCard.vue'
 import EmptyState from '../components/EmptyState.vue'
 import PullRefresh from '../components/PullRefresh.vue'
 import { listShops } from '../api'
+import { getApiBase } from '../api/base'
 import { toast } from '../api/http'
 import { useAppStore } from '../store/app'
 import { yuan } from '../utils/format'
@@ -113,6 +114,8 @@ defineOptions({ name: 'NearbyView' })
 const route = useRoute()
 const router = useRouter()
 const app = useAppStore()
+/** 错误态展示当前实际使用的后端地址，便于区分「默认地址错」还是「自定义地址错」 */
+const apiBase = computed(() => getApiBase())
 
 const filters = [
   { key: 'recommend', label: '综合排序' },
