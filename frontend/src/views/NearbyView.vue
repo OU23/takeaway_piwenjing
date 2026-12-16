@@ -29,6 +29,12 @@
         </button>
       </div>
 
+      <!-- 接口失败时给出明确提示，不再把加载失败误报成「附近暂无门店」 -->
+      <div v-if="ready && loadError" class="nearby-fetch-error" role="alert">
+        <span>门店数据加载失败，请检查服务器地址或网络</span>
+        <button type="button" @click="load()">重试</button>
+      </div>
+
       <!-- 地图图层（高德 JS API；未配置 Key / 加载失败时回退占位） -->
       <div class="map">
         <div ref="mapEl" class="map__canvas" />
@@ -76,7 +82,12 @@
           />
         </div>
 
-        <EmptyState v-if="ready && !visibleShops.length" icon="store" title="附近暂无门店" desc="试试切换排序或关闭自取筛选" />
+        <EmptyState
+          v-if="ready && !visibleShops.length"
+          icon="store"
+          :title="loadError ? '门店数据加载失败' : '附近暂无门店'"
+          :desc="loadError ? '请检查服务器地址或网络后重试' : '试试切换排序或关闭自取筛选'"
+        />
       </div>
     </div>
     </PullRefresh>
@@ -92,6 +103,7 @@ import ShopCard from '../components/ShopCard.vue'
 import EmptyState from '../components/EmptyState.vue'
 import PullRefresh from '../components/PullRefresh.vue'
 import { listShops } from '../api'
+import { toast } from '../api/http'
 import { useAppStore } from '../store/app'
 import { yuan } from '../utils/format'
 import { loadAMap } from '../utils/amap'
@@ -113,6 +125,8 @@ const sort = ref('distance')
 const onlyPickup = ref(route.query.pickup === '1')
 const shops = ref([])
 const ready = ref(false)
+/** 门店接口失败标记：避免把网络问题显示成「附近暂无门店」 */
+const loadError = ref(false)
 const sorting = ref(false)
 
 const visibleShops = computed(() =>
@@ -129,6 +143,22 @@ let map = null
 let AMapLib = null
 let markers = []
 
+const NEARBY_LOAD_TIMEOUT_MS = 8000
+const NEARBY_AUTO_RETRY_DELAY_MS = 800
+
+function settleWithTimeout(promise, label) {
+  let timer
+  const timed = new Promise(resolve => {
+    timer = setTimeout(() => {
+      resolve({ status: 'rejected', reason: new Error(`${label}加载超时`) })
+    }, NEARBY_LOAD_TIMEOUT_MS)
+  })
+  return Promise.race([
+    promise.then(value => ({ status: 'fulfilled', value }), reason => ({ status: 'rejected', reason })),
+    timed
+  ]).finally(() => clearTimeout(timer))
+}
+
 onMounted(async () => {
   await load()
   initMap()
@@ -143,24 +173,45 @@ onActivated(() => {
   if (map) map.resize()
 })
 
-async function load() {
+async function load(silent = false, attempt = 0) {
+  const finalAttempt = attempt >= 1
+  if (!silent) {
+    ready.value = false
+    loadError.value = false
+  }
+  let retrying = false
+
   try {
-    const r = await listShops({ sort: sort.value })
-    shops.value = r.data || []
+    // 请求挂起或失败时自动重试一次；仍失败才显示错误态，避免误报「附近暂无门店」
+    const r = await settleWithTimeout(listShops({ sort: sort.value }), '门店列表')
+    if (r.status === 'fulfilled') {
+      shops.value = r.value.data || []
+      loadError.value = false
+    } else {
+      if (!finalAttempt) {
+        retrying = true
+        await new Promise(resolve => setTimeout(resolve, NEARBY_AUTO_RETRY_DELAY_MS))
+        return load(silent, attempt + 1)
+      }
+      loadError.value = true
+      if (!silent) toast(r.reason?.message || '门店列表加载失败', 'error')
+    }
+  } catch (e) {
+    if (!finalAttempt) {
+      retrying = true
+      await new Promise(resolve => setTimeout(resolve, NEARBY_AUTO_RETRY_DELAY_MS))
+      return load(silent, attempt + 1)
+    }
+    loadError.value = true
+    if (!silent) toast(e.message || '门店列表加载失败', 'error')
   } finally {
-    // 无论成功失败都要收起骨架屏，否则请求异常时页面会一直停在占位状态
-    ready.value = true
+    if (!retrying) ready.value = true
   }
 }
 
 /** 下拉刷新：保留当前列表，静默替换 */
 async function onPullRefresh() {
-  try {
-    const r = await listShops({ sort: sort.value })
-    shops.value = r.data || []
-  } catch (e) {
-    /* 拦截器已提示 */
-  }
+  await load(true)
 }
 
 async function switchSort(key) {
@@ -271,6 +322,30 @@ function locateMe() {
 </script>
 
 <style scoped>
+/* 门店接口失败提示：与「真的没有门店」明确区分 */
+.nearby-fetch-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 9px 12px;
+  border-radius: var(--r-card, 10px);
+  background: rgba(229, 72, 77, .08);
+  border: 1px solid rgba(229, 72, 77, .22);
+  color: var(--c-error);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.nearby-fetch-error button {
+  flex-shrink: 0;
+  padding: 4px 10px;
+  border-radius: var(--r-btn, 6px);
+  border: 1px solid var(--c-error);
+  color: var(--c-error);
+  font-size: 12px;
+}
 .nearby {
   padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px));
 }
