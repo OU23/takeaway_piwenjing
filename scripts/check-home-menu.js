@@ -87,6 +87,9 @@ async function main() {
         visibility:cs?cs.visibility:null,
         rect:r?{top:r.top,bottom:r.bottom,width:r.width}:null,
         viewport:{w:innerWidth,h:innerHeight},
+        shopCards:document.querySelectorAll('.rc').length,
+        shopCount:(document.querySelector('.section-title small')?.textContent || '').trim(),
+        emptyTitle:document.querySelector('.empty__title')?.textContent.trim() || '',
         active:[].slice.call(document.querySelectorAll('.tabbar__item--active')).map(function(x){return x.textContent.trim()})
       };
     })())`))
@@ -99,6 +102,8 @@ async function main() {
     check('导航在视口内', ui.rect && ui.rect.top >= 0 && ui.rect.bottom <= ui.viewport.h + 1,
       JSON.stringify(ui.rect))
     check('首页高亮正确', JSON.stringify(ui.active) === JSON.stringify(['首页']), JSON.stringify(ui.active))
+    check('首页店铺卡片已加载', ui.shopCards > 0 && parseInt(ui.shopCount, 10) === ui.shopCards,
+      `cards=${ui.shopCards} count=${ui.shopCount} empty=${ui.emptyTitle}`)
 
     // 真实点击「附近」→「首页」，验证导航不是只渲染不可交互
     await js(`document.querySelectorAll('.tabbar__item')[1].click()`)
