@@ -1,5 +1,5 @@
 <template>
-  <nav class="tabbar">
+  <nav class="tabbar" aria-label="主导航">
     <router-link
       v-for="t in tabs"
       :key="t.path"

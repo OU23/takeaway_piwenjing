@@ -33,7 +33,16 @@ import { useAppStore } from './store/app'
 const route = useRoute()
 const app = useAppStore()
 
-const showTab = computed(() => !!route.meta.tab)
+/**
+ * 底部导航的显示条件。
+ *
+ * 不能只依赖 route.meta.tab：首次导航未 resolve、catch-all 重定向、
+ * 或后续有人调整路由声明时，合并后的 meta 可能暂时为空，
+ * TabBar 会被整块 v-if 掉，首页看起来就是「没有菜单」。
+ * 这里用规范路径做二次兜底，保证五个主入口始终可达。
+ */
+const TAB_PATHS = new Set(['/', '/nearby', '/orders', '/messages', '/mine'])
+const showTab = computed(() => !!route.meta.tab || TAB_PATHS.has(route.path))
 
 /**
  * 只缓存「浏览型」tab 页：
