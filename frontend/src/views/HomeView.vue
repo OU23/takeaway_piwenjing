@@ -62,7 +62,7 @@
 
       <!-- 接口失败时给出可见错误态，避免页面看起来像“菜单丢了” -->
       <div v-if="ready && loadError" class="home-fetch-error" role="alert">
-        <span>数据加载失败，部分内容可能不是最新</span>
+        <span>数据加载失败（{{ apiBase }}），请检查地址或网络</span>
         <button type="button" @click="reload">重试</button>
       </div>
 
@@ -182,6 +182,7 @@ import RichShopCard from '../components/RichShopCard.vue'
 import EmptyState from '../components/EmptyState.vue'
 import PullRefresh from '../components/PullRefresh.vue'
 import { getHome, listShops, getShopDetail, addToCart } from '../api'
+import { getApiBase } from '../api/base'
 import { yuan } from '../utils/format'
 import { toast } from '../api/http'
 import { rafThrottle } from '../utils/ui'
@@ -211,6 +212,8 @@ const dishMap = ref({})
 /** 每家店的全部商品（频道筛选用，不受热销截断影响），key = shopId */
 const dishIndex = ref({})
 const app = useAppStore()
+/** 错误态展示当前实际后端地址：App 内可一眼看出是不是自定义地址残留 */
+const apiBase = computed(() => getApiBase())
 
 /** 「热菜现炒」判定：菜名或标签命中现炒类关键词 */
 const STIRFRY_RE = /现炒|热炒|小炒|干锅|锅气|铁板|爆炒|炒/

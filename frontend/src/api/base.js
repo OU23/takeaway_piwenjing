@@ -29,6 +29,18 @@ export function isNative() {
   } catch (e) {
     nativeCache = false
   }
+
+  /*
+   * Capacitor 的全局对象并不保证在每个 WebView 启动时都已注入。
+   * 本项目 androidScheme=https，App 内 Origin 是 https://localhost（无端口），
+   * 用它做二次判定，避免误判成 Web 而把接口基址设成 /api/v1 相对路径。
+   * 浏览器 dev server 带 5173 / 9000 端口，不会被误判。
+   */
+  if (!nativeCache && typeof location !== 'undefined') {
+    const { protocol, hostname, port } = location
+    nativeCache = protocol === 'capacitor:' ||
+      ((protocol === 'https:' || protocol === 'http:') && hostname === 'localhost' && !port)
+  }
   return nativeCache
 }
 
