@@ -557,12 +557,14 @@ function onWechat() {
 function onOtherLogin() {
   demoError.value = ''
   otherOpen.value = true
-  loadProviders()
+  // 每次打开都重新拉一次：后端配好 OAuth 后，不必刷新整页就能从「待配置」变可点
+  loadProviders(true)
 }
 
 /** 渠道列表来自后端配置：未配置的显示「待配置」，不给出假入口 */
-async function loadProviders() {
-  if (providers.value.length || providersLoading.value) return
+async function loadProviders(force = false) {
+  if (providersLoading.value) return
+  if (!force && providers.value.length) return
   providersLoading.value = true
   try {
     const r = await getOAuthProviders()
