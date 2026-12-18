@@ -243,6 +243,7 @@
       </button>
       <button type="button" @click="onOtherLogin">其他登录方式</button>
       <button type="button" @click="onForgot">找回账号</button>
+      <button type="button" @click="onFeatures">功能介绍</button>
     </div>
 
     <!-- 被「操作中途登录态失效」跳转而来：说明去向与失败影响 -->
@@ -609,6 +610,9 @@ async function onDemoLogin() {
 }
 function onForgot() {
   router.push('/forgot')
+}
+function onFeatures() {
+  router.push('/features')
 }
 function onTerms() {
   toast('用户协议为演示占位，正式版本需接入法务文本', 'info')
