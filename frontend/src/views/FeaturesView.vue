@@ -111,6 +111,15 @@ const features = [
     highlights: ['邀请码/链接一键复制', '注册、首单、阶梯三类奖励', '排行榜、同 IP 风控与违规回退']
   },
   {
+    name: '外卖考试',
+    icon: 'check',
+    tag: '学习',
+    color: 'linear-gradient(135deg, #12BFA0, #3A6BF0)',
+    purpose: '通过单选答题检验对外卖流程、优惠规则和售后入口的理解，提交后自动评分并留档。',
+    scene: '新人熟悉系统、功能上线后自查、运营或商家培训验收。',
+    highlights: ['5 道固定题自动评分', '未答按 0 分并二次确认', '成绩记录与逐题明细回看']
+  },
+  {
     name: '客服与帮助',
     icon: 'service',
     tag: '服务',

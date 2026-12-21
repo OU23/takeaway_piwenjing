@@ -34,6 +34,8 @@ const routes = [
   { path: '/favorites', name: 'favorites', component: () => import('../views/FavoritesView.vue'), meta: { requiresAuth: true } },
   // 邀请有礼（SRS 4.6）：邀请码、进度、邀请记录与奖励明细
   { path: '/invite', name: 'invite', component: () => import('../views/InviteView.vue'), meta: { requiresAuth: true } },
+  // 外卖考试：答题、自动评分与成绩记录
+  { path: '/exam', name: 'exam', component: () => import('../views/ExamView.vue'), meta: { requiresAuth: true } },
   // 客服与帮助（SRS 4.10）：帮助中心公开内容，会话与反馈需登录后绑定用户
   { path: '/service', name: 'service', component: () => import('../views/ServiceView.vue'), meta: { requiresAuth: true } },
   { path: '/service/chat', name: 'serviceChat', component: () => import('../views/ServiceChatView.vue'), meta: { requiresAuth: true } },

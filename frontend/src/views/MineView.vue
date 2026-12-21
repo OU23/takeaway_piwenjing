@@ -358,6 +358,7 @@ const menus = computed(() => [
   { label: '我的收藏', icon: 'heart', route: 'favorites' },
   { label: '邀请有礼', icon: 'gift', route: 'invite' },
   { label: '客服与帮助', icon: 'service', route: 'service' },
+  { label: '外卖考试', icon: 'check', route: 'exam' },
   { label: '功能介绍', icon: 'info', route: 'features' },
   { label: '设置', icon: 'settings', route: 'settings' }
 ])

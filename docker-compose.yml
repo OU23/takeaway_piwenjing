@@ -36,6 +36,7 @@ services:
       - ./backend/src/main/resources/db/migration-invite-risk.sql:/docker-entrypoint-initdb.d/13-migration-invite-risk.sql:ro
       # 邀请阶梯奖励：阶梯配置与发放记录，脚本幂等
       - ./backend/src/main/resources/db/migration-invite-milestone.sql:/docker-entrypoint-initdb.d/14-migration-invite-milestone.sql:ro
+      - ./backend/src/main/resources/db/migration-exam.sql:/docker-entrypoint-initdb.d/15-migration-exam.sql:ro
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p$$MYSQL_ROOT_PASSWORD"]
       interval: 5s

@@ -152,6 +152,12 @@ export const pollCsMessages = (afterId) =>
 export const getInviteSummary = () => http.get('/invite/summary')
 export const getInviteRelations = (params) => http.get('/invite/relations', { params })
 export const getInviteRewards = (params) => http.get('/invite/rewards', { params })
+
+/* 外卖考试 */
+export const getExamQuestions = () => http.get('/exam/questions')
+export const submitExam = (answers) => http.post('/exam/submit', { answers })
+export const getExamResult = () => http.get('/exam/result', { silent: true })
+export const getExamRecords = () => http.get('/exam/records', { silent: true })
 // 阶梯奖励进度与邀请排行榜
 export const getInviteMilestones = () => http.get('/invite/milestones', { silent: true })
 export const getInviteRanking = (limit = 10) =>
