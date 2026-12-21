@@ -3,7 +3,9 @@ package com.xingguang.delivery.vo;
 import lombok.Data;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /** 首页聚合数据（由后台配置驱动，前端不写死）。 */
 @Data
@@ -23,6 +25,9 @@ public class HomeVO {
 
     /** 附近好店 */
     private List<ShopVO> shops = new ArrayList<>();
+
+    /** 各门店商品（含规格），一次返回避免前端逐店请求详情 */
+    private Map<Long, List<DishVO>> shopDishes = new HashMap<>();
 
     /** 首页 Tab 标语 */
     private List<String> serviceGuarantees = List.of("品质联盟", "准时达", "食安封签");

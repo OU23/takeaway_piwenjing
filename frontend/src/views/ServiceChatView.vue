@@ -77,6 +77,7 @@ import NavBar from '../components/NavBar.vue'
 import Icon from '../components/Icon.vue'
 import { getCsConversation, pollCsMessages, sendCsMessage } from '../api'
 import { toast } from '../api/http'
+import { createVisiblePoller } from '../utils/ui'
 
 const POLL_MS = 5000
 
@@ -88,7 +89,7 @@ const sending = ref(false)
 const draft = ref('')
 const scrollEl = ref(null)
 
-let pollTimer = null
+let poller = null
 
 const quickQuestions = ['我的订单还没送到', '如何申请退款', '可以修改配送地址吗', '转人工客服']
 
@@ -148,30 +149,30 @@ function appendMessages(list) {
 
 function startPoll() {
   stopPoll()
-  pollTimer = setInterval(pollNew, POLL_MS)
+  poller = createVisiblePoller(pollNew, {
+    interval: POLL_MS,
+    maxInterval: 30000,
+    immediate: true
+  })
+  poller.start()
 }
 
 function stopPoll() {
-  if (pollTimer) {
-    clearInterval(pollTimer)
-    pollTimer = null
-  }
+  if (!poller) return
+  poller.stop()
+  poller = null
 }
 
-/** 增量轮询：页面不可见时跳过，回来后的下一次自动补上 */
+/** 增量轮询：可见性暂停与失败退避由 createVisiblePoller 统一处理 */
 async function pollNew() {
-  if (document.visibilityState !== 'visible' || state.value !== 'ready') return
+  if (state.value !== 'ready') return
   const last = messages.value[messages.value.length - 1]
-  try {
-    const r = await pollCsMessages(last ? last.id : 0)
-    const list = r.data || []
-    if (list.length) {
-      appendMessages(list)
-      await nextTick()
-      scrollToBottom()
-    }
-  } catch (e) {
-    // 轮询失败静默：下一次继续，不打断阅读
+  const r = await pollCsMessages(last ? last.id : 0)
+  const list = r.data || []
+  if (list.length) {
+    appendMessages(list)
+    await nextTick()
+    scrollToBottom()
   }
 }
 

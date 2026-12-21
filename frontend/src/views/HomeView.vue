@@ -181,7 +181,7 @@ import PhImage from '../components/PhImage.vue'
 import RichShopCard from '../components/RichShopCard.vue'
 import EmptyState from '../components/EmptyState.vue'
 import PullRefresh from '../components/PullRefresh.vue'
-import { getHome, listShops, getShopDetail, addToCart } from '../api'
+import { getHome, listShops, addToCart } from '../api'
 import { getApiBase } from '../api/base'
 import { yuan } from '../utils/format'
 import { toast } from '../api/http'
@@ -337,6 +337,7 @@ async function fetchHome(silent = false, attempt = 0) {
     let failed = false
     if (h.status === 'fulfilled') {
       home.value = h.value.data || {}
+      applyShopDishes(home.value.shopDishes)
     } else {
       failed = true
       if (!silent && finalAttempt) toast(h.reason?.message || '首页活动数据加载失败', 'error')
@@ -354,7 +355,6 @@ async function fetchHome(silent = false, attempt = 0) {
       return fetchHome(silent, attempt + 1)
     }
     loadError.value = failed
-    await loadDishes(shops.value)
   } catch (e) {
     if (!finalAttempt) {
       retrying = true
@@ -393,7 +393,7 @@ async function switchSort(key) {
   try {
     const s = await listShops({ sort: key })
     shops.value = s.data || []
-    await loadDishes(shops.value)
+    // 商品已由 /home 批量返回，切换排序不需要重新拉详情
   } catch (e) {
     // 排序切换失败时保留当前列表，不要让用户看到「空列表」误以为门店消失
     loadError.value = true
@@ -407,15 +407,13 @@ async function switchSort(key) {
  * 富卡片底部「店内热销」横滑：按店取详情，取未售罄、月销前 6 的商品。
  * 单店失败不影响整页（Promise.all 内已 catch）。
  */
-async function loadDishes(list) {
-  const details = await Promise.all(list.map(s => getShopDetail(s.id).catch(() => null)))
+/** 用 /home 批量返回的商品数据派生热销横滑与频道筛选索引，避免逐店请求详情 */
+function applyShopDishes(allByShop) {
   const map = {}
   const index = {}
-  details.forEach(d => {
-    if (!d || !d.data) return
-    const all = d.data.dishes || []
-    index[d.data.shop.id] = all
-    map[d.data.shop.id] = all
+  Object.entries(allByShop || {}).forEach(([shopId, all]) => {
+    index[shopId] = all || []
+    map[shopId] = (all || [])
       .filter(x => !x.soldOut)
       .sort((a, b) => (b.monthSales || 0) - (a.monthSales || 0))
       .slice(0, 6)

@@ -172,6 +172,7 @@ import { getOrderDetail, getPayChannels, getUserProfile, prepay, queryAlipay } f
 import { toast } from '../api/http'
 import { fmtDuration, yuan } from '../utils/format'
 import { useAppStore } from '../store/app'
+import { createVisiblePoller } from '../utils/ui'
 
 const route = useRoute()
 const router = useRouter()
@@ -197,7 +198,7 @@ const paidTitle = computed(() => orderClosed.value ? '订单已关闭' : '支付
 // 支付宝真实沙箱：跳转收银台后在本页轮询支付结果（无内网穿透时的兜底闭环）
 const polling = ref(false)
 const checking = ref(false)
-let pollTimer = null
+let pollPoller = null
 let lastPayUrl = ''
 let currentPayNo = ''
 let pollFailCount = 0
@@ -274,12 +275,18 @@ function startPolling() {
   polling.value = true
   pollFailCount = 0
   stopPollTimer()
-  pollTimer = setInterval(checkNow, 4000)
-  checkNow()
+  pollPoller = createVisiblePoller(checkNow, {
+    interval: 4000,
+    maxInterval: 30000,
+    immediate: true
+  })
+  pollPoller.start()
 }
 
 function stopPollTimer() {
-  if (pollTimer) { clearInterval(pollTimer); pollTimer = null }
+  if (!pollPoller) return
+  pollPoller.stop()
+  pollPoller = null
 }
 
 async function checkNow() {
@@ -294,12 +301,14 @@ async function checkNow() {
       await afterPaid('支付宝沙箱支付成功（异步通知/轮询确认）')
     }
   } catch (e) {
-    // 连续失败 5 次（约 20s）自动停轮询，避免后端不可用时无限打接口
+    // 连续失败 5 次自动停轮询；其余失败交给 poller 做指数退避
     pollFailCount++
     if (pollFailCount >= 5) {
       stopPollTimer()
       toast('支付结果查询连续失败，请稍后手动点击「立即查询」', 'error')
+      return
     }
+    throw e
   } finally {
     checking.value = false
   }

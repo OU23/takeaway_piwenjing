@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -69,8 +70,30 @@ public class ShopQueryService {
         // 秒杀：取门店中带「热销」标签的商品做横滑位（演示数据）
         home.setSeckills(seckill());
 
-        home.setShops(list(null, "recommend"));
+        List<ShopVO> shops = list(null, "recommend");
+        home.setShops(shops);
+        home.setShopDishes(shopDishes(shops.stream().map(ShopVO::getId).toList()));
         return home;
+    }
+
+    /**
+     * 批量取首页各门店商品（含规格）。
+     *
+     * <p>过去前端对每家店调用一次 /shops/{id}，12 家店就是 12 次额外请求。
+     * 这里用两条批量 SQL（商品 + 规格）一次返回，前端本地派生热销横滑和频道筛选索引。
+     */
+    private Map<Long, List<DishVO>> shopDishes(List<Long> shopIds) {
+        if (shopIds.isEmpty()) return Map.of();
+        List<Dish> dishes = dishMapper.selectList(Wrappers.<Dish>lambdaQuery()
+                .in(Dish::getShopId, shopIds)
+                .orderByAsc(Dish::getShopId).orderByAsc(Dish::getSort));
+        Map<Long, List<DishSpec>> specs = specMap(dishes);
+        Map<Long, List<DishVO>> result = new HashMap<>();
+        for (Dish d : dishes) {
+            DishVO vo = converter.toDishVO(d, specs.get(d.getId()));
+            result.computeIfAbsent(d.getShopId(), k -> new ArrayList<>()).add(vo);
+        }
+        return result;
     }
 
     /** 附近 / 搜索结果 */
