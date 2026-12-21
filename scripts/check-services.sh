@@ -12,7 +12,7 @@ FAIL=0
 
 # 端口监听检查
 echo "========== 端口监听 =========="
-for p in 3306 8090 9000 5173 8081 8086 8082 9002; do
+for p in 3306 6379 8090 9000 5173 8081 8086 8082 9002; do
   if netstat -ano 2>/dev/null | grep -E ":${p}[[:space:]]" | grep -qi listening; then
     printf "  %-6s LISTENING\n" "$p"
     PASS=$((PASS+1))
