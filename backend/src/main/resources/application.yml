@@ -12,10 +12,17 @@ spring:
     username: root
     # H4：密码走环境变量注入；123456 仅为本地开发库默认值，生产必须用 XG_DB_PASSWORD 覆盖并开启 useSSL
     password: ${XG_DB_PASSWORD:123456}
-    hikari:
-      maximum-pool-size: 10
-      minimum-idle: 2
-      connection-timeout: 10000
+  hikari:
+    # 多实例部署时按「实例数 × 该值」核对 MySQL max_connections，避免连接打满
+    maximum-pool-size: ${XG_DB_POOL_SIZE:20}
+    minimum-idle: ${XG_DB_POOL_MIN:5}
+    connection-timeout: 10000
+    leak-detection-threshold: ${XG_DB_LEAK_MS:30000}
+  data:
+    redis:
+      host: ${XG_REDIS_HOST:127.0.0.1}
+      port: ${XG_REDIS_PORT:6379}
+      timeout: 2s
   jackson:
     date-format: yyyy-MM-dd HH:mm:ss
     time-zone: GMT+8
@@ -68,6 +75,9 @@ xingguang:
 
   # 第三方登录（OAuth2 授权码）：apibot 参数全部走环境变量，缺项时该 provider 自动不可用；
   # mock 为本地联调内置 provider，不依赖外部网络。
+  # 分布式状态开关：多实例部署必须开启；关闭时验证码/凭证/限频退回单机内存
+  redis:
+    enabled: ${XG_REDIS_ENABLED:false}
   oauth:
     # 回调后跳回的前端基地址；留空则按请求 Host 推断（网关 9000 / 直连 5173 均可回跳）
     frontend-base: ${XG_OAUTH_FRONTEND_BASE:}

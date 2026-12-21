@@ -731,3 +731,9 @@ INSERT INTO exam_question (id, type, stem, options_json, answer, explanation, sc
 (3, 'SINGLE', '邀请有礼中，被邀请人完成哪个动作可触发注册奖励？', '[{"key":"A","text":"浏览首页"},{"key":"B","text":"注册成功"},{"key":"C","text":"收藏门店"},{"key":"D","text":"查看帮助"}]', 'B', '注册奖励在绑定邀请关系且注册成功后发放。', 20, 3, 1),
 (4, 'SINGLE', '遇到订单退款问题时，优先使用哪个入口？', '[{"key":"A","text":"客服与帮助 / 在线客服"},{"key":"B","text":"朋友圈"},{"key":"C","text":"直接删除订单"},{"key":"D","text":"关闭应用"}]', 'A', '帮助中心可自助查询，在线客服可进一步人工处理。', 20, 4, 1),
 (5, 'SINGLE', '到店自取订单在哪个动作后完成？', '[{"key":"A","text":"下单成功后立即完成"},{"key":"B","text":"商家接单后自动完成"},{"key":"C","text":"用户到店取餐并核销"},{"key":"D","text":"骑手送达前"}]', 'C', '到店自取由用户到店取餐并核销后完成。', 20, 5, 1);
+
+-- 高频查询索引（与 migration-performance-indexes.sql 保持一致）
+CREATE INDEX idx_dish_shop_sales ON dish (shop_id, sold_out, month_sales);
+CREATE INDEX idx_orders_user_created ON orders (user_id, created_at);
+CREATE INDEX idx_inviter_status ON invite_relation (inviter_id, status);
+CREATE INDEX idx_conv_created ON cs_message (conversation_id, created_at);

@@ -5,6 +5,7 @@ import com.xingguang.delivery.common.BizException;
 import com.xingguang.delivery.entity.AppUser;
 import com.xingguang.delivery.mapper.AppUserMapper;
 import com.xingguang.delivery.support.PasswordCodec;
+import com.xingguang.delivery.support.StateStore;
 import com.xingguang.delivery.vo.RecoverVO;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -15,10 +16,9 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.regex.Pattern;
 
@@ -44,16 +44,15 @@ public class RecoverService {
 
     private final AppUserMapper userMapper;
     private final SmsCodeService smsCodeService;
+    private final StateStore state;
 
     @Value("${xingguang.auth.secret:xg-dev-secret-change-me-in-production}")
     private String secret;
 
-    /** 已用过的 ticket nonce，配合签名做一次性校验 */
-    private final Set<String> usedTickets = ConcurrentHashMap.newKeySet();
-
-    public RecoverService(AppUserMapper userMapper, SmsCodeService smsCodeService) {
+    public RecoverService(AppUserMapper userMapper, SmsCodeService smsCodeService, StateStore state) {
         this.userMapper = userMapper;
         this.smsCodeService = smsCodeService;
+        this.state = state;
     }
 
     /**
@@ -105,11 +104,9 @@ public class RecoverService {
         AuthService.checkPassword(newPassword);
 
         String nonce = parts[3];
-        if (!usedTickets.add(nonce)) {
+        long ttlSeconds = Math.max(1, Long.parseLong(parts[2]) - Instant.now().getEpochSecond());
+        if (!state.setIfAbsent("recover:ticket:" + nonce, "1", Duration.ofSeconds(ttlSeconds))) {
             throw new BizException(10001, "该凭证已使用，请重新验证手机号");
-        }
-        if (usedTickets.size() > 5000) {
-            usedTickets.clear();
         }
 
         long userId = Long.parseLong(parts[1]);

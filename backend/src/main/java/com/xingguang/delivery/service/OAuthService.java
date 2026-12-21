@@ -9,6 +9,7 @@ import com.xingguang.delivery.entity.AppUser;
 import com.xingguang.delivery.entity.UserOAuth;
 import com.xingguang.delivery.mapper.AppUserMapper;
 import com.xingguang.delivery.mapper.UserOAuthMapper;
+import com.xingguang.delivery.support.StateStore;
 import com.xingguang.delivery.vo.AuthVO;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
@@ -34,8 +35,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
@@ -77,15 +76,15 @@ public class OAuthService {
     @Value("${xingguang.auth.secret:xg-dev-secret-change-me-in-production}")
     private String secret;
 
-    /** 已用过的 ticket nonce，配合签名做一次性校验 */
-    private final Set<String> usedTickets = ConcurrentHashMap.newKeySet();
+    private final StateStore state;
 
     public OAuthService(OAuthProperties props, UserOAuthMapper oauthMapper,
-                        AppUserMapper userMapper, AuthService authService) {
+                        AppUserMapper userMapper, AuthService authService, StateStore state) {
         this.props = props;
         this.oauthMapper = oauthMapper;
         this.userMapper = userMapper;
         this.authService = authService;
+        this.state = state;
     }
 
     /* ------------------------------ 对外能力 ------------------------------ */
@@ -178,11 +177,9 @@ public class OAuthService {
             throw new BizException(10001, "授权凭证格式不正确");
         }
         String nonce = parts[3];
-        if (!usedTickets.add(nonce)) {
+        long ttlSeconds = Math.max(1, Long.parseLong(parts[2]) - Instant.now().getEpochSecond());
+        if (!state.setIfAbsent("oauth:ticket:" + nonce, "1", Duration.ofSeconds(ttlSeconds))) {
             throw new BizException(10001, "授权凭证已使用，请重新登录");
-        }
-        if (usedTickets.size() > 10000) {
-            usedTickets.clear();
         }
         long userId = Long.parseLong(parts[1]);
         AppUser u = userMapper.selectById(userId);
