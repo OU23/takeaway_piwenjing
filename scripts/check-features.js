@@ -90,7 +90,7 @@ async function main() {
       };
     })())`))
 
-    await send('Runtime.enable'); await send('Page.enable')
+    await send('Runtime.enable'); await send('Page.enable'); await send('Network.enable')
 
     // 桌面：三列
     await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false })
@@ -115,14 +115,25 @@ async function main() {
     const shot2 = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false })
     if (shot2.result && shot2.result.data) fs.writeFileSync('D:/外卖/docs/screenshots/features-mobile.png', Buffer.from(shot2.result.data, 'base64'))
 
-    // 登录页入口
+    // 登录页入口：本地演示身份会让 /auth/me 自动返回 demo 用户，
+    // 这里临时阻断该接口，模拟生产环境「未登录」状态，验证 guestOnly 放行。
+    await send('Network.setBlockedURLs', { urls: ['*api/v1/auth/me*'] })
+    await js('localStorage.clear()')
+    await send('Page.reload', { ignoreCache: true })
+    await sleep(1800)
     await navigate(`${WEB}/#/login`, 2200)
+    const loginDiag = await js(`(function(){
+      var btns=[].slice.call(document.querySelectorAll('button')).filter(function(x){return x.textContent.includes('功能介绍')});
+      return {hash:location.hash, count:btns.length, texts:btns.map(function(x){return x.textContent.trim()}), token:localStorage.getItem('xg_auth_token')};
+    })()`)
     await js(`(function(){
-      var b=[].slice.call(document.querySelectorAll('.lp-bottom button')).find(function(x){return x.textContent.includes('功能介绍')});
+      var b=[].slice.call(document.querySelectorAll('button')).find(function(x){return x.textContent.includes('功能介绍')});
       if(b) b.click();
     })()`)
-    await sleep(800)
-    check('登录页入口可跳转', (await js('location.hash')) === '#/features')
+    await sleep(1000)
+    const afterLoginClick = await js('location.hash')
+    check('登录页入口可跳转', afterLoginClick === '#/features', JSON.stringify(loginDiag) + ' after=' + afterLoginClick)
+    await send('Network.setBlockedURLs', { urls: [] })
 
     // 我的页入口：注入真实令牌
     const login = await req(8090, '/api/v1/auth/login', 'POST', { account: 'demo', password: 'demo1234' })
