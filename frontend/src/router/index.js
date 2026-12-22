@@ -2,6 +2,7 @@ import { createRouter, createWebHashHistory } from 'vue-router'
 import { useAuthStore } from '../store/auth'
 import { safeRedirect } from '../utils/nav'
 import { getRiderToken } from '../utils/rider'
+import { IS_RIDER_EDITION } from '../utils/edition'
 
 /**
  * meta 约定：
@@ -76,6 +77,20 @@ const router = createRouter({
  * 会把已登录用户误判成未登录、闪一下登录页。
  */
 router.beforeEach(async (to) => {
+  // 独立配送端 App：任何入口都收口到骑手端——已登录进工作台，未登录进骑手登录页
+  if (IS_RIDER_EDITION) {
+    if (!to.path.startsWith('/rider')) {
+      return { path: getRiderToken() ? '/rider' : '/rider/login' }
+    }
+    if (to.path === '/rider/login' && getRiderToken()) {
+      return { path: '/rider' }
+    }
+    if (to.path !== '/rider/login' && !getRiderToken()) {
+      return { path: '/rider/login', query: { redirect: to.fullPath } }
+    }
+    return true
+  }
+
   // 骑手端独立登录态：未登录跳骑手登录页
   if (to.path.startsWith('/rider') && to.path !== '/rider/login' && !getRiderToken()) {
     return { path: '/rider/login', query: { redirect: to.fullPath } }

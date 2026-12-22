@@ -7,8 +7,12 @@ import { useSettingsStore } from './store/settings'
 import { onSessionExpired } from './utils/session'
 import { clearRiderToken, onRiderSessionExpired } from './utils/rider'
 import { hasDraftFor } from './utils/draft'
+import { APP_TITLE } from './utils/edition'
 import { toast } from './api/http'
 import './styles/global.css'
+
+// 独立配送端包与用户端共用代码：构建期注入不同标题
+document.title = APP_TITLE
 
 const app = createApp(App)
 const pinia = createPinia()

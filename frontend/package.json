@@ -9,7 +9,8 @@
     "build": "vite build",
     "preview": "vite preview --port 4173",
     "app:sync": "vite build && cap sync android",
-    "app:apk": "vite build && cap sync android && cd android && gradlew.bat assembleDebug",
+    "app:apk": "vite build && cap sync android && cd android && gradlew.bat assembleUserDebug",
+    "app:apk:rider": "vite build --mode rider && cap sync android && cd android && gradlew.bat assembleRiderDebug",
     "app:open": "cap open android"
   },
   "dependencies": {

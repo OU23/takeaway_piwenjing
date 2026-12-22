@@ -16,6 +16,18 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:!*.gz:!*.br'
         }
     }
+    // 两个独立安装包：user 用户端 / rider 配送端（应用名与包名不同，可同时安装）
+    flavorDimensions "edition"
+    productFlavors {
+        user {
+            dimension "edition"
+            applicationId "com.xingguang.delivery"
+        }
+        rider {
+            dimension "edition"
+            applicationId "com.xingguang.delivery.rider"
+        }
+    }
     buildTypes {
         release {
             minifyEnabled false
