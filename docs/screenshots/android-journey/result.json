@@ -1,0 +1,204 @@
+{
+  "time": "2026-12-24T01:10:50.795Z",
+  "device": "emulator-5554",
+  "orderNo": "SG202612240910302521",
+  "inviteCode": "N6QPQ6WM",
+  "passed": 34,
+  "failed": 0,
+  "shots": [
+    "00-home.png",
+    "01-login.png",
+    "02-mine-logged-in.png",
+    "03-home-browsed.png",
+    "04-search-result.png",
+    "05-shop-detail.png",
+    "06-cart-added.png",
+    "07-checkout.png",
+    "08-pay.png",
+    "09-paid.png",
+    "10-order-delivered.png",
+    "11-order-completed.png",
+    "12-review-filled.png",
+    "13-review-done.png",
+    "14-invite.png",
+    "15-exam.png",
+    "16-exam-answered.png",
+    "17-exam-result.png",
+    "18-service.png",
+    "19-service-faq.png",
+    "20-service-chat.png",
+    "21-service-replied.png"
+  ],
+  "results": [
+    {
+      "name": "App 以原生容器运行",
+      "ok": true,
+      "detail": "http://localhost"
+    },
+    {
+      "name": "页面源为 http://localhost",
+      "ok": true,
+      "detail": "http://localhost"
+    },
+    {
+      "name": "首页加载门店与分类",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "演示账号密码登录成功",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "登录后回到「我的」页",
+      "ok": true,
+      "detail": "#/mine"
+    },
+    {
+      "name": "首页浏览正常",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "搜索「奶茶」返回相关店铺",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "搜索结果包含「蜜茶时光·奶茶」",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "门店详情展示店名与菜品",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "加购成功：角标 1、金额 ¥19.00、可去结算",
+      "ok": true,
+      "detail": "1 | ¥19.00 | 另需配送费 ¥2.00 | 去结算"
+    },
+    {
+      "name": "确认订单页展示商品与实付",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "结算按钮可用（已满足起送价/地址）",
+      "ok": true,
+      "detail": "false"
+    },
+    {
+      "name": "收银台展示订单与支付渠道",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "存在微信模拟支付渠道",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "支付渠道选中微信模拟",
+      "ok": true,
+      "detail": "微 微信(模拟) 模拟通道 需企业商户号 → 模拟支付通道（一键支付成功，生产环境必须关闭，SRS 9.3）"
+    },
+    {
+      "name": "模拟支付成功并展示支付成功页",
+      "ok": true,
+      "detail": "SG202612240910302521"
+    },
+    {
+      "name": "后端订单状态：待接单 WAIT_ACCEPT",
+      "ok": true,
+      "detail": "待接单"
+    },
+    {
+      "name": "订单流转 → PREPARING",
+      "ok": true,
+      "detail": "备餐中"
+    },
+    {
+      "name": "订单流转 → WAIT_PICKUP",
+      "ok": true,
+      "detail": "待取货"
+    },
+    {
+      "name": "订单流转 → DELIVERING",
+      "ok": true,
+      "detail": "配送中"
+    },
+    {
+      "name": "订单流转 → DELIVERED",
+      "ok": true,
+      "detail": "已送达"
+    },
+    {
+      "name": "送达后订单详情出现「确认收货」",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "点确认收货后订单已完成 COMPLETED",
+      "ok": true,
+      "detail": "已完成"
+    },
+    {
+      "name": "完成后订单详情出现「去评价」",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "评价选择 5 星",
+      "ok": true,
+      "detail": "餐品评分 5 星 · 非常满意"
+    },
+    {
+      "name": "评价提交成功并展示已评价",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "邀请页展示邀请码与规则",
+      "ok": true,
+      "detail": "N6QPQ6WM"
+    },
+    {
+      "name": "邀请页展示奖励进度与阶梯/排行",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "考试题目加载（5 题）",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "逐题作答完成",
+      "ok": true,
+      "detail": "已答 5 / 5"
+    },
+    {
+      "name": "提交后自动评分并展示成绩",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "客服与帮助页加载 FAQ 与在线客服入口",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "在线客服发送消息并收到回复",
+      "ok": true,
+      "detail": "我的订单还没送到"
+    },
+    {
+      "name": "全程 WebView 未出现未捕获 JS 异常",
+      "ok": true,
+      "detail": ""
+    }
+  ]
+}
