@@ -25,6 +25,7 @@ const routes = [
   { path: '/forgot', name: 'forgot', component: () => import('../views/ForgotView.vue'), meta: { wide: true } },
   { path: '/register', name: 'register', component: () => import('../views/RegisterView.vue'), meta: { guestOnly: true, wide: true } },
 
+  { path: '/search', name: 'search', component: () => import('../views/SearchView.vue') },
   { path: '/shop/:shopId', name: 'shop', component: () => import('../views/ShopView.vue') },
   { path: '/address', name: 'address', component: () => import('../views/AddressView.vue'), meta: { requiresAuth: true } },
   { path: '/checkout/:shopId', name: 'checkout', component: () => import('../views/CheckoutView.vue'), meta: { requiresAuth: true } },
